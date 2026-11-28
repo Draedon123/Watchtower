@@ -2,6 +2,7 @@ use std::{env, thread::sleep, time};
 
 use http::{client::Client, header::Headers};
 
+use misc::uri::Uri;
 use watchtower_agent::{
   config::{Config, RunMode},
   help::display_help_message,
@@ -12,6 +13,7 @@ use watchtower_agent::{
   test::Instance,
   watchtower_bridge::{Bridge, send_to_watchtower},
 };
+use websocket::client_handle::ClientHandle;
 
 #[tokio::main]
 async fn main() {
@@ -50,6 +52,26 @@ async fn main() {
         Box::new(physical_memory),
         Box::new(swap_memory),
       ];
+
+      let (websocket_handle, mut server_client) = ClientHandle::new(
+        Uri::new(&format!(
+          "http://{}/machine/{hostname}/websocket",
+          config.watchtower_uri.authority
+        ))
+        .unwrap(),
+        hostname.clone(),
+      )
+      .await
+      .unwrap();
+
+      tokio::spawn(async move { server_client.run().await });
+
+      let reply = websocket_handle
+        .send_text(String::from("test"))
+        .await
+        .unwrap();
+
+      println!("reply: {}", reply);
 
       loop {
         sleep(time::Duration::from_millis(1000));

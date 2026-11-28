@@ -1,48 +1,39 @@
-use std::marker::PhantomData;
-
 use crypto::base_64;
 use http::{
   header::Headers, http_connection::HttpConnection, http_method::HttpMethod,
   http_status_codes::HttpStatusCode, request::Request, response::Response,
 };
 use misc::uri::Uri;
-use tokio::{io::AsyncWriteExt, net::TcpStream};
-
-use crate::{
-  frame::{Frame, FrameError},
-  utils::get_accept_key,
-  ws_status_code::WsStatusCode,
+use tokio::{
+  net::TcpStream,
+  sync::{mpsc, oneshot},
 };
 
-pub struct Connecting;
-pub struct Open;
-pub struct Closing;
-pub struct Closed;
+use crate::{
+  server_client::{Command, CommandType, Event, ServerClient},
+  utils::get_accept_key,
+  ws_message::{WsError, WsReply},
+};
 
-pub struct Client<State = Connecting> {
-  stream: TcpStream,
-  state: PhantomData<State>,
+pub struct ClientHandle {
+  command_tx: mpsc::Sender<Command>,
+  event_rx: mpsc::Receiver<Event>,
 }
 
-impl Client {
-  pub fn new(stream: TcpStream) -> Self {
-    Self {
-      stream,
-      state: PhantomData::<Connecting>,
-    }
-  }
+impl ClientHandle {
+  pub async fn new(
+    uri: Uri,
+    client_id: String,
+  ) -> Result<(Self, ServerClient), String> {
+    let (command_tx, command_rx) = mpsc::channel::<Command>(32);
+    let (event_tx, event_rx) = mpsc::channel::<Event>(32);
 
-  pub fn new_open(stream: TcpStream) -> Client<Open> {
-    Client {
-      stream,
-      state: PhantomData::<Open>,
-    }
-  }
-}
+    let stream =
+      TcpStream::connect((uri.get_host(), uri.get_port().unwrap_or(80)))
+        .await
+        .map_err(|error| format!("Failed to connect: {error}"))?;
 
-impl Client<Connecting> {
-  pub async fn connect(self, uri: Uri) -> Result<Client<Open>, Client<Closed>> {
-    let mut connection = HttpConnection::new(self.stream);
+    let mut connection = HttpConnection::new(stream);
     let mut request = Request::new();
     let mut key = [0u8; 16];
 
@@ -57,11 +48,13 @@ impl Client<Connecting> {
     request.headers = Headers::from(vec![
       ("Upgrade", "websocket"),
       ("Connection", "Upgrade"),
-      ("Host", &uri.authority),
+      ("Host", uri.get_host()),
       ("Sec-WebSocket-Key", &key),
       ("Sec-WebSocket-Extensions", &extensions.join(", ")),
       ("Sec-WebSocket-Protocol", &protocols.join(", ")),
+      ("Sec-WebSocket-Version", "13"),
     ]);
+
     request.uri = uri;
     request.method = HttpMethod::Get;
 
@@ -70,25 +63,44 @@ impl Client<Connecting> {
     match response {
       Ok(response) => {
         if Self::validate_response(&response, &extensions, &protocols, &key) {
-          Ok(Client {
-            stream: connection.into_stream(),
-            state: PhantomData::<Open>,
-          })
+          let handle = Self {
+            command_tx,
+            event_rx,
+          };
+
+          let client = ServerClient::new(
+            connection.into_stream(),
+            command_rx,
+            event_tx,
+            client_id,
+          );
+
+          Ok((handle, client))
         } else {
-          eprintln!("Failed to establish connection");
-          Err(Client {
-            stream: connection.into_stream(),
-            state: PhantomData::<Closed>,
-          })
+          Err(String::from("Invalid handshake"))
         }
       }
-      Err(error) => {
-        eprintln!("Failed to send handshake: {error}");
-        Err(Client {
-          stream: connection.into_stream(),
-          state: PhantomData::<Closed>,
-        })
+      Err(error) => Err(format!("Failed to send handshake: {error}")),
+    }
+  }
+
+  pub async fn send_text(&self, text: String) -> WsReply {
+    let command = CommandType::SendText(text);
+
+    self.send_command(command).await
+  }
+
+  async fn send_command(&self, command: CommandType) -> WsReply {
+    let (reply_tx, reply_rx) = oneshot::channel::<WsReply>();
+    let command = Command { command, reply_tx };
+
+    if self.command_tx.send(command).await.is_ok() {
+      match reply_rx.await {
+        Ok(reply) => reply,
+        Err(_) => Err(WsError::ChannelCommunicationFail),
       }
+    } else {
+      Err(WsError::ChannelCommunicationFail)
     }
   }
 
@@ -140,51 +152,5 @@ impl Client<Connecting> {
         .iter()
         .all(|available_protocol| accepted_protocol != available_protocol)
     })
-  }
-}
-
-impl Client<Open> {
-  pub async fn send(&mut self, frame: Frame) -> Result<(), FrameError> {
-    frame.write_to_buffer(&mut self.stream).await
-  }
-
-  pub async fn close(
-    self,
-    status_code_and_reason: Option<(WsStatusCode, Option<String>)>,
-    mask: Option<u32>,
-  ) -> Result<Client<Closing>, (FrameError, Client<Closed>)> {
-    let client = Client {
-      stream: self.stream,
-      state: PhantomData::<Closing>,
-    };
-
-    client.close(status_code_and_reason, mask).await
-  }
-}
-
-impl Client<Closing> {
-  async fn close(
-    mut self,
-    status_code_and_reason: Option<(WsStatusCode, Option<String>)>,
-    mask: Option<u32>,
-  ) -> Result<Self, (FrameError, Client<Closed>)> {
-    // TODO: allow payloads and masks
-    let frame = Frame::close(status_code_and_reason, mask).unwrap();
-    match frame.write_to_buffer(&mut self.stream).await {
-      Ok(_) => {
-        if let Err(error) = self.stream.shutdown().await {
-          eprintln!("Could not shutdown stream: {error}");
-        };
-
-        Ok(self)
-      }
-      Err(error) => Err((
-        error,
-        Client {
-          stream: self.stream,
-          state: PhantomData::<Closed>,
-        },
-      )),
-    }
   }
 }
