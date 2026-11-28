@@ -176,30 +176,35 @@ impl Frame {
     })
   }
 
-  pub fn declare_fragment_start(&mut self) {
+  pub fn declare_fragment_start(&mut self) -> Result<(), FrameError> {
     if self.op_code.is_control() {
-      panic!("Cannot have fragmented control frame");
+      return Err(FrameError::FragmentedControlFrame);
     };
 
     self.finished = false;
+    Ok(())
   }
 
-  pub fn declare_fragment_middle(&mut self) {
+  pub fn declare_fragment_middle(&mut self) -> Result<(), FrameError> {
     if self.op_code.is_control() {
-      panic!("Cannot have fragmented control frame");
+      return Err(FrameError::FragmentedControlFrame);
     };
 
     self.finished = false;
     self.op_code = OpCode::Continuation;
+
+    Ok(())
   }
 
-  pub fn declare_fragment_end(&mut self) {
+  pub fn declare_fragment_end(&mut self) -> Result<(), FrameError> {
     if self.op_code.is_control() {
-      panic!("Cannot have fragmented control frame");
+      return Err(FrameError::FragmentedControlFrame);
     };
 
     self.finished = true;
     self.op_code = OpCode::Continuation;
+
+    Ok(())
   }
 
   pub async fn write_to_buffer<W>(
@@ -380,6 +385,7 @@ pub enum FrameError {
   BufferWriteFail,
   BufferReadFail,
   ReachedBufferEOF,
+  FragmentedControlFrame,
 }
 
 impl Error for FrameError {}
@@ -391,6 +397,9 @@ impl Display for FrameError {
       Self::BufferWriteFail => write!(f, "Failed to write into buffer"),
       Self::BufferReadFail => write!(f, "Failed to read from buffer"),
       Self::ReachedBufferEOF => write!(f, "Reached end of buffer"),
+      Self::FragmentedControlFrame => {
+        write!(f, "Cannot fragment control frame")
+      }
     }
   }
 }
@@ -461,8 +470,12 @@ mod tests {
     let mut fragment_1 = Frame::from_string(String::from("Hel"), None);
     let mut fragment_2 = Frame::from_string(String::from("lo"), None);
 
-    fragment_1.declare_fragment_start();
-    fragment_2.declare_fragment_end();
+    fragment_1
+      .declare_fragment_start()
+      .expect("Not attempting to fragment a control frame");
+    fragment_2
+      .declare_fragment_end()
+      .expect("Not attempting to fragment a control frame");
 
     assert_eq!(fragment_1.into_buffer(), vec![0x01, 0x03, 0x48, 0x65, 0x6c]);
     assert_eq!(fragment_2.into_buffer(), vec![0x80, 0x02, 0x6c, 0x6f]);
@@ -486,8 +499,12 @@ mod tests {
     let mut expected_frame_1 = Frame::from_string(String::from("Hel"), None);
     let mut expected_frame_2 = Frame::from_string(String::from("lo"), None);
 
-    expected_frame_1.declare_fragment_start();
-    expected_frame_2.declare_fragment_end();
+    expected_frame_1
+      .declare_fragment_start()
+      .expect("Not attempting to fragment a control frame");
+    expected_frame_2
+      .declare_fragment_end()
+      .expect("Not attempting to fragment a control frame");
 
     assert_eq!(frame_1, expected_frame_1);
     assert_eq!(frame_2, expected_frame_2);
