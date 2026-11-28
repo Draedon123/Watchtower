@@ -1,6 +1,6 @@
 use http::{client::Client, header::Headers};
 use tokio::time::{self, sleep};
-use websocket::client_handle::ClientHandle;
+use websocket::{client_handle::ClientHandle, server_client::EventType};
 
 use crate::{
   config::Config,
@@ -76,14 +76,53 @@ async fn listen_on_websocket(config: &Config, hostname: &str) {
   .await
   .unwrap();
 
-  websocket_handle
-    .send_text(String::from("test"))
-    .await
-    .unwrap();
-
   tokio::spawn(async move {
+    // move it in!
+    let websocket_handle = websocket_handle;
+
     while let Some(event) = receiver.recv().await {
-      println!("Received event: {:#?}", event);
+      let ok = match event.event {
+        EventType::Text(message) => {
+          handle_websocket_message(message, &websocket_handle).await
+        }
+        _ => false,
+      };
+
+      if !ok {
+        break;
+      }
     }
   });
+}
+
+async fn handle_websocket_message(
+  message: String,
+  handle: &ClientHandle,
+) -> bool {
+  let mut lines = message.lines();
+  let first_line = lines.next();
+
+  match first_line {
+    Some(message_type) => match message_type {
+      "list_directory" => match lines.next() {
+        Some(directory) => handle_list_directory(directory, handle).await,
+        None => handle
+          .send_text(String::from("Missing directory parameter"))
+          .await
+          .is_ok(),
+      },
+      _ => {
+        eprintln!("Received unknown message type \"{message_type}\"");
+        false
+      }
+    },
+    None => {
+      eprintln!("Empty request");
+      false
+    }
+  }
+}
+
+async fn handle_list_directory(directory: &str, handle: &ClientHandle) -> bool {
+  handle.send_text(directory.to_owned()).await.is_ok()
 }

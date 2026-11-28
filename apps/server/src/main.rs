@@ -355,7 +355,7 @@ fn get_routes(
         Ok(_) => {
           let machine_handle = server_handle.get_event_receiver(machine.clone()).await;
 
-          match server_handle.send_text(machine.clone(), String::from("Hello from http server")).await {
+          match server_handle.send_text(machine.clone(), String::from("list_directory\nfoo")).await {
             Ok(reply) => println!("HTTP Server received reply from WebSocket Server: {reply}"),
             Err(error) => eprintln!("HTTP Server received no reply from WebSocket Server: {error}"),
           };
@@ -372,7 +372,7 @@ fn get_routes(
                       break;
                     }
                     EventType::Text(message) => {
-                      let _ = server_handle.send_text(machine.clone(), format!("Server received: \"{message}\"")).await;
+                      println!("HTTP Server received message from {machine}: {message}");
                     }
                     _ => {}
                   }
