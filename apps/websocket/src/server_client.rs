@@ -112,17 +112,23 @@ impl ServerClient {
   ) -> Result<(), WsError> {
     let write_result = frame.write_to_buffer(&mut self.writer).await;
 
-    if let Err(error) = write_result {
-      if let FrameError::ReachedBufferEOF = error {
-        self.close().await;
+    match write_result {
+      Ok(_) => {
+        let reply = Ok(String::from("Message sent successfully"));
+        reply_tx
+          .send(reply)
+          .map_err(|_| WsError::ChannelCommunicationFail)
       }
+      Err(error) => {
+        if let FrameError::ReachedBufferEOF = error {
+          self.close().await;
+        }
 
-      let reply = Err(WsError::FrameError(error));
-      reply_tx
-        .send(reply)
-        .map_err(|_| WsError::ChannelCommunicationFail)
-    } else {
-      Ok(())
+        let reply = Err(WsError::FrameError(error));
+        reply_tx
+          .send(reply)
+          .map_err(|_| WsError::ChannelCommunicationFail)
+      }
     }
   }
 
