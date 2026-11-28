@@ -193,10 +193,16 @@ impl ServerClient {
         match close_frame {
           Ok(frame) => {
             if let Err(error) = frame.write_to_buffer(&mut self.writer).await {
+              self.close().await;
               Err(WsError::FrameError(error))
             } else {
+              self.close().await;
               result
             }
+          }
+          Err(FrameError::ReachedBufferEOF) => {
+            self.close().await;
+            result
           }
           Err(error) => {
             self.close().await;
@@ -209,7 +215,9 @@ impl ServerClient {
       _ => todo!(),
     };
 
-    if let Err(error) = result {
+    if let Err(WsError::FrameError(FrameError::ReachedBufferEOF)) = result {
+      self.close().await;
+    } else if let Err(error) = result {
       eprintln!("{}", error);
     }
   }

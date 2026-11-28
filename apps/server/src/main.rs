@@ -362,6 +362,7 @@ fn get_routes(
                 while let Some(event) = handle.recv().await {
                   match event.event {
                     EventType::Close(_, _) => {
+                      println!("HTTP Server closing WebSocket connection");
                       break;
                     }
                     EventType::Text(message) => {
