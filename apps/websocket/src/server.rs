@@ -6,8 +6,7 @@ use tokio::{
 };
 
 use crate::{
-  client_handle::{ClientHandle, Command, CommandType},
-  server_client::{Event, EventType, ServerClient},
+  server_client::{Command, CommandType, Event, EventType, ServerClient},
   ws_message::{WsMessage, WsMessageType, WsReply},
   ws_server_handle::{ClientRequest, WsServerHandle},
 };
@@ -19,7 +18,7 @@ pub struct Server {
   handle_tx: mpsc::Sender<WsMessage>,
   client_request_rx: mpsc::Receiver<ClientRequest>,
   client_request_tx: mpsc::Sender<ClientRequest>,
-  private_client_handles: HashMap<String, ClientHandle>,
+  private_client_handles: HashMap<String, mpsc::Sender<Command>>,
   public_client_handles: HashMap<String, mpsc::Sender<Event>>,
 }
 
@@ -184,7 +183,7 @@ impl Server {
         let command = Command::new(command, reply_tx);
 
         // TODO: error handling
-        let _ = client_handle.send_command(command).await;
+        let _ = client_handle.send(command).await;
       }
       None => {
         let reply = WsReply::new(String::from("Client not found"));
@@ -208,8 +207,7 @@ impl Server {
     );
 
     // TODO: handle dupliate client_id's
-    let client_handle = ClientHandle::new(command_tx);
-    self.private_client_handles.insert(client_id, client_handle);
+    self.private_client_handles.insert(client_id, command_tx);
 
     tokio::spawn(async move { client.run().await });
   }

@@ -8,7 +8,6 @@ use tokio::{
 };
 
 use crate::{
-  client_handle::{Command, CommandType},
   frame::{Frame, OpCode},
   ws_message::WsReply,
   ws_status_code::WsStatusCode,
@@ -218,4 +217,25 @@ pub enum EventType {
   Ping(Vec<u8>),
   Pong(Vec<u8>),
   Close(WsStatusCode, Option<String>),
+}
+
+#[derive(Debug)]
+pub struct Command {
+  pub command: CommandType,
+  pub reply_tx: oneshot::Sender<WsReply>,
+}
+
+impl Command {
+  pub fn new(command: CommandType, reply_tx: oneshot::Sender<WsReply>) -> Self {
+    Self { command, reply_tx }
+  }
+}
+
+#[derive(Debug)]
+pub enum CommandType {
+  SendText(String),
+  SendBinary(Vec<u8>),
+  Close(Option<(WsStatusCode, Option<String>)>),
+  Ping(Option<Vec<u8>>),
+  Pong(Option<Vec<u8>>),
 }
