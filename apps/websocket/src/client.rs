@@ -9,7 +9,9 @@ use misc::uri::Uri;
 use tokio::{io::AsyncWriteExt, net::TcpStream};
 
 use crate::{
-  frame::Frame, utils::get_accept_key, ws_status_code::WsStatusCode,
+  frame::{Frame, FrameError},
+  utils::get_accept_key,
+  ws_status_code::WsStatusCode,
 };
 
 pub struct Connecting;
@@ -142,7 +144,7 @@ impl Client<Connecting> {
 }
 
 impl Client<Open> {
-  pub async fn send(&mut self, frame: Frame) -> Result<(), String> {
+  pub async fn send(&mut self, frame: Frame) -> Result<(), FrameError> {
     frame.write_to_buffer(&mut self.stream).await
   }
 
@@ -150,7 +152,7 @@ impl Client<Open> {
     self,
     status_code_and_reason: Option<(WsStatusCode, Option<String>)>,
     mask: Option<u32>,
-  ) -> Result<Client<Closing>, (String, Client<Closed>)> {
+  ) -> Result<Client<Closing>, (FrameError, Client<Closed>)> {
     let client = Client {
       stream: self.stream,
       state: PhantomData::<Closing>,
@@ -165,7 +167,7 @@ impl Client<Closing> {
     mut self,
     status_code_and_reason: Option<(WsStatusCode, Option<String>)>,
     mask: Option<u32>,
-  ) -> Result<Self, (String, Client<Closed>)> {
+  ) -> Result<Self, (FrameError, Client<Closed>)> {
     // TODO: allow payloads and masks
     let frame = Frame::close(status_code_and_reason, mask).unwrap();
     match frame.write_to_buffer(&mut self.stream).await {

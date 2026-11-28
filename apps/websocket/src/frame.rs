@@ -1,5 +1,7 @@
+use std::{error::Error, fmt::Display, io::ErrorKind};
+
 use crypto::bit_vec::BitVec;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use crate::ws_status_code::WsStatusCode;
 
@@ -97,15 +99,14 @@ impl Frame {
     }
   }
 
-  // TODO: non-string errors
   pub fn close(
     status_code_and_reason: Option<(WsStatusCode, Option<String>)>,
     mask: Option<u32>,
-  ) -> Result<Self, String> {
+  ) -> Result<Self, FrameError> {
     if let Some((_, Some(message))) = &status_code_and_reason
       && message.len() > 123
     {
-      return Err(String::from("Message longer than 123 bytes"));
+      return Err(FrameError::PayloadTooLarge);
     };
 
     let payload =
@@ -136,11 +137,11 @@ impl Frame {
   pub fn ping(
     payload: Option<Vec<u8>>,
     mask: Option<u32>,
-  ) -> Result<Self, String> {
+  ) -> Result<Self, FrameError> {
     if let Some(payload) = &payload
       && payload.len() > 125
     {
-      return Err(String::from("Payload longer than 123 bytes"));
+      return Err(FrameError::PayloadTooLarge);
     };
 
     Ok(Frame {
@@ -157,11 +158,11 @@ impl Frame {
   pub fn pong(
     payload: Option<Vec<u8>>,
     mask: Option<u32>,
-  ) -> Result<Self, String> {
+  ) -> Result<Self, FrameError> {
     if let Some(payload) = &payload
       && payload.len() > 125
     {
-      return Err(String::from("Payload longer than 123 bytes"));
+      return Err(FrameError::PayloadTooLarge);
     };
 
     Ok(Frame {
@@ -201,17 +202,20 @@ impl Frame {
     self.op_code = OpCode::Continuation;
   }
 
-  pub async fn write_to_buffer<W>(self, buffer: &mut W) -> Result<(), String>
+  pub async fn write_to_buffer<W>(
+    self,
+    buffer: &mut W,
+  ) -> Result<(), FrameError>
   where
-    W: AsyncWriteExt + Unpin,
+    W: AsyncWrite + Unpin,
   {
     buffer
       .write_all(&self.into_buffer())
       .await
-      .map_err(|error| format!("Failed to write frame into buffer: {error}"))
+      .map_err(|_| FrameError::BufferWriteFail)
   }
 
-  pub async fn from_buffer<R>(buffer: &mut R) -> Result<Frame, String>
+  pub async fn from_buffer<R>(buffer: &mut R) -> Result<Frame, FrameError>
   where
     R: AsyncRead + Unpin,
   {
@@ -219,7 +223,13 @@ impl Frame {
     buffer
       .read_exact(&mut first_two_bytes)
       .await
-      .map_err(|error| format!("Read error: {error}"))?;
+      .map_err(|error| {
+        if let ErrorKind::UnexpectedEof = error.kind() {
+          FrameError::ReachedBufferEOF
+        } else {
+          FrameError::BufferReadFail
+        }
+      })?;
 
     let finished = (first_two_bytes[0] & (1 << 7)) != 0;
     let rsv1 = (first_two_bytes[0] & (1 << 6)) != 0;
@@ -233,14 +243,14 @@ impl Frame {
       payload_length = buffer
         .read_u16()
         .await
-        .map_err(|error| format!("Read error: {error}"))?
+        .map_err(|_| FrameError::BufferReadFail)?
         as usize;
     } else if payload_length == 127 {
       // TODO account for payloads larger than usize::MAX on 32 bit machines
       payload_length = buffer
         .read_u64()
         .await
-        .map_err(|error| format!("Read error: {error}"))?
+        .map_err(|_| FrameError::BufferReadFail)?
         as usize;
     }
 
@@ -249,7 +259,7 @@ impl Frame {
         buffer
           .read_u32()
           .await
-          .map_err(|error| format!("Read error: {error}"))?,
+          .map_err(|_| FrameError::BufferReadFail)?,
       )
     } else {
       None
@@ -259,7 +269,7 @@ impl Frame {
     buffer
       .read_exact(&mut payload)
       .await
-      .map_err(|error| format!("Read error: {error}"))?;
+      .map_err(|_| FrameError::BufferReadFail)?;
 
     if let Some(mask) = mask {
       Frame::mask_payload(&mut payload, mask);
@@ -360,6 +370,27 @@ impl PayloadLength {
       Self::Small(length) => *length,
       Self::Medium(_) => 126,
       Self::Large(_) => 127,
+    }
+  }
+}
+
+#[derive(Debug)]
+pub enum FrameError {
+  PayloadTooLarge,
+  BufferWriteFail,
+  BufferReadFail,
+  ReachedBufferEOF,
+}
+
+impl Error for FrameError {}
+
+impl Display for FrameError {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    match self {
+      Self::PayloadTooLarge => write!(f, "Payload too large"),
+      Self::BufferWriteFail => write!(f, "Failed to write into buffer"),
+      Self::BufferReadFail => write!(f, "Failed to read from buffer"),
+      Self::ReachedBufferEOF => write!(f, "Reached end of buffer"),
     }
   }
 }

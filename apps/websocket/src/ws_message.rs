@@ -1,8 +1,10 @@
-use std::fmt::Display;
+use std::{error::Error, fmt::Display};
 
 use tokio::{net::TcpStream, sync::oneshot};
 
-use crate::ws_status_code::WsStatusCode;
+use crate::{
+  frame::FrameError, handshake::HandshakeFail, ws_status_code::WsStatusCode,
+};
 
 #[derive(Debug)]
 pub struct WsMessage {
@@ -33,23 +35,33 @@ pub enum WsMessageType {
   Close(String, Option<(WsStatusCode, Option<String>)>),
 }
 
+pub type WsReply = Result<String, WsError>;
+
 #[derive(Debug)]
-pub struct WsReply {
-  reply: String,
+pub enum WsError {
+  DuplicateKey,
+  KeyNotFound,
+  HandshakeFail(HandshakeFail),
+  ChannelCommunicationFail,
+  NoReplyReceived,
+  InvalidData,
+  FrameError(FrameError),
 }
 
-impl WsReply {
-  pub fn new(reply: String) -> Self {
-    Self { reply }
-  }
+impl Error for WsError {}
 
-  pub fn get_channel() -> (oneshot::Sender<Self>, oneshot::Receiver<Self>) {
-    oneshot::channel::<Self>()
-  }
-}
-
-impl Display for WsReply {
+impl Display for WsError {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-    self.reply.fmt(f)
+    match self {
+      Self::DuplicateKey => write!(f, "Key already exists"),
+      Self::KeyNotFound => write!(f, "Key not found"),
+      Self::HandshakeFail(error) => error.fmt(f),
+      Self::ChannelCommunicationFail => {
+        write!(f, "[INTERNAL] Failed to send message across channel")
+      }
+      Self::NoReplyReceived => write!(f, "[INTERNAL] No reply received"),
+      Self::InvalidData => write!(f, "Invalid data received"),
+      Self::FrameError(error) => error.fmt(f),
+    }
   }
 }

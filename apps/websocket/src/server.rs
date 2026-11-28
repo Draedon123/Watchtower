@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, hash_map::Entry};
 
 use tokio::{
   net::TcpStream,
@@ -7,7 +7,7 @@ use tokio::{
 
 use crate::{
   server_client::{Command, CommandType, Event, EventType, ServerClient},
-  ws_message::{WsMessage, WsMessageType, WsReply},
+  ws_message::{WsError, WsMessage, WsMessageType, WsReply},
   ws_server_handle::{ClientRequest, WsServerHandle},
 };
 
@@ -89,9 +89,9 @@ impl Server {
   }
 
   async fn handle_message(&mut self, message: WsMessage) {
-    match message.message {
+    let result = match message.message {
       WsMessageType::NewClient(client_id, socket) => {
-        self.add_client(client_id, socket);
+        self.add_client(client_id, socket)
       }
       WsMessageType::SendText(client_id, payload) => {
         self
@@ -100,7 +100,7 @@ impl Server {
             CommandType::SendText(payload),
             message.reply_tx,
           )
-          .await;
+          .await
       }
       WsMessageType::SendBinary(client_id, payload) => {
         self
@@ -109,7 +109,7 @@ impl Server {
             CommandType::SendBinary(payload),
             message.reply_tx,
           )
-          .await;
+          .await
       }
       WsMessageType::Ping(client_id, payload) => {
         self
@@ -118,7 +118,7 @@ impl Server {
             CommandType::Ping(payload),
             message.reply_tx,
           )
-          .await;
+          .await
       }
       WsMessageType::Close(client_id, payload) => {
         self
@@ -127,8 +127,12 @@ impl Server {
             CommandType::Close(payload),
             message.reply_tx,
           )
-          .await;
+          .await
       }
+    };
+
+    if let Err(error) = result {
+      eprintln!("{}", error);
     }
   }
 
@@ -175,7 +179,7 @@ impl Server {
     client_id: String,
     command: CommandType,
     reply_tx: oneshot::Sender<WsReply>,
-  ) {
+  ) -> Result<(), WsError> {
     let client_handle = self.private_client_handles.get(&client_id);
 
     match client_handle {
@@ -183,20 +187,25 @@ impl Server {
         let command = Command::new(command, reply_tx);
 
         // TODO: error handling
-        let _ = client_handle.send(command).await;
+        client_handle
+          .send(command)
+          .await
+          .map_err(|_| WsError::ChannelCommunicationFail)
       }
       None => {
-        let reply = WsReply::new(String::from("Client not found"));
-        let reply_result = reply_tx.send(reply);
-
-        if reply_result.is_err() {
-          eprintln!("WebSocket Server failed to send reply");
-        }
+        let reply = Err(WsError::KeyNotFound);
+        reply_tx
+          .send(reply)
+          .map_err(|_| WsError::ChannelCommunicationFail)
       }
     }
   }
 
-  fn add_client(&mut self, client_id: String, socket: TcpStream) {
+  fn add_client(
+    &mut self,
+    client_id: String,
+    socket: TcpStream,
+  ) -> Result<(), WsError> {
     let (command_tx, command_rx) = mpsc::channel::<Command>(32);
 
     let mut client = ServerClient::new(
@@ -206,10 +215,17 @@ impl Server {
       client_id.clone(),
     );
 
-    // TODO: handle dupliate client_id's
-    self.private_client_handles.insert(client_id, command_tx);
+    let entry = self.private_client_handles.entry(client_id);
 
-    tokio::spawn(async move { client.run().await });
+    match entry {
+      Entry::Occupied(_) => Err(WsError::DuplicateKey),
+      Entry::Vacant(entry) => {
+        entry.insert(command_tx);
+        tokio::spawn(async move { client.run().await });
+
+        Ok(())
+      }
+    }
   }
 
   async fn handle_client_request(&mut self, request: ClientRequest) {

@@ -8,8 +8,8 @@ use tokio::{
 };
 
 use crate::{
-  frame::{Frame, OpCode},
-  ws_message::WsReply,
+  frame::{Frame, FrameError, OpCode},
+  ws_message::{WsError, WsReply},
   ws_status_code::WsStatusCode,
 };
 
@@ -43,8 +43,14 @@ impl ServerClient {
   pub async fn run(&mut self) {
     loop {
       tokio::select! {
-        Some(command) = self.command_rx.recv() => {
-          self.run_command(command).await;
+        command = self.command_rx.recv() => {
+          match command {
+            Some(command) => self.run_command(command).await,
+            None => {
+              eprintln!("Connection closed");
+              break;
+            }
+          }
         }
         frame = Frame::from_buffer(&mut self.reader) => {
           match frame {
@@ -63,87 +69,87 @@ impl ServerClient {
   }
 
   async fn run_command(&mut self, command: Command) {
-    match command.command {
+    let result = match command.command {
       CommandType::SendText(message) => {
         let frame = Frame::from_string(message, None);
 
-        self.write_frame(Ok(frame), command.reply_tx).await;
+        self.write_frame_and_reply(frame, command.reply_tx).await
       }
       CommandType::SendBinary(bytes) => {
         let frame = Frame::from_bytes(bytes, None);
 
-        self.write_frame(Ok(frame), command.reply_tx).await;
+        self.write_frame_and_reply(frame, command.reply_tx).await
       }
-      CommandType::Ping(payload) => {
-        let frame = Frame::ping(payload, None);
+      CommandType::Ping(payload) => match Frame::ping(payload, None) {
+        Ok(frame) => self.write_frame_and_reply(frame, command.reply_tx).await,
+        Err(error) => Err(WsError::FrameError(error)),
+      },
+      CommandType::Pong(payload) => match Frame::pong(payload, None) {
+        Ok(frame) => self.write_frame_and_reply(frame, command.reply_tx).await,
+        Err(error) => Err(WsError::FrameError(error)),
+      },
+      CommandType::Close(payload) => match Frame::close(payload, None) {
+        Ok(frame) => {
+          let result =
+            self.write_frame_and_reply(frame, command.reply_tx).await;
+          self.close().await;
 
-        self.write_frame(frame, command.reply_tx).await;
-      }
-      CommandType::Pong(payload) => {
-        let frame = Frame::pong(payload, None);
+          result
+        }
+        Err(error) => Err(WsError::FrameError(error)),
+      },
+    };
 
-        self.write_frame(frame, command.reply_tx).await;
-      }
-      CommandType::Close(payload) => {
-        let frame = Frame::close(payload, None);
-
-        self.write_frame(frame, command.reply_tx).await;
-        self.close().await;
-      }
+    if let Err(error) = result {
+      eprintln!("{}", error);
     }
   }
 
-  async fn write_frame(
+  async fn write_frame_and_reply(
     &mut self,
-    frame: Result<Frame, String>,
+    frame: Frame,
     reply_tx: oneshot::Sender<WsReply>,
-  ) {
-    match frame {
-      Ok(frame) => {
-        let write_result = frame.write_to_buffer(&mut self.writer).await;
+  ) -> Result<(), WsError> {
+    let write_result = frame.write_to_buffer(&mut self.writer).await;
 
-        let reply = match write_result {
-          Ok(_) => WsReply::new(String::from("Message sent successfully")),
-          Err(error) => {
-            WsReply::new(format!("Failed to send message: {error}"))
-          }
-        };
+    if let Err(error) = write_result {
+      if let FrameError::ReachedBufferEOF = error {
+        self.close().await;
+      }
 
-        Self::try_send_reply(reply, reply_tx);
-      }
-      Err(error) => {
-        let reply = WsReply::new(format!("Failed to send frame: {error}"));
-        Self::try_send_reply(reply, reply_tx);
-      }
+      let reply = Err(WsError::FrameError(error));
+      reply_tx
+        .send(reply)
+        .map_err(|_| WsError::ChannelCommunicationFail)
+    } else {
+      Ok(())
     }
   }
 
   async fn send_frame(&mut self, frame: Frame) {
-    match frame.op_code {
+    let result = match frame.op_code {
       OpCode::Text => {
         let data = String::from_utf8(frame.payload);
 
         match data {
           Ok(data) => {
             let event = EventType::Text(data);
-            self.send_event(event).await;
+            self.send_event(event).await
           }
-          Err(error) => {
-            eprintln!("Received invalid utf8 from client: {error}");
-          }
+          Err(_) => Err(WsError::InvalidData),
         }
       }
       OpCode::Binary => {
         let event = EventType::Binary(frame.payload);
-        self.send_event(event).await;
+        self.send_event(event).await
       }
       OpCode::Ping => {
         let event = EventType::Ping(frame.payload);
-        self.send_event(event).await;
+        self.send_event(event).await
       }
       OpCode::Pong => {
         let event = EventType::Pong(frame.payload);
-        self.send_event(event).await;
+        self.send_event(event).await
       }
       OpCode::Close => {
         let event = if frame.payload.len() >= 2 {
@@ -169,28 +175,45 @@ impl ServerClient {
           EventType::Close(WsStatusCode::NoStatus, None)
         };
 
-        self.send_event(event).await;
-        self.close().await;
+        let result = self.send_event(event).await;
+        let close_frame = Frame::close(
+          Some((
+            WsStatusCode::Normal,
+            Some(String::from("Close requested by client")),
+          )),
+          None,
+        );
+
+        match close_frame {
+          Ok(frame) => {
+            if let Err(error) = frame.write_to_buffer(&mut self.writer).await {
+              Err(WsError::FrameError(error))
+            } else {
+              result
+            }
+          }
+          Err(error) => {
+            self.close().await;
+            eprintln!("{}", error);
+
+            result
+          }
+        }
       }
       _ => todo!(),
+    };
+
+    if let Err(error) = result {
+      eprintln!("{}", error);
     }
   }
 
-  async fn send_event(&self, event: EventType) {
-    if self
+  async fn send_event(&self, event: EventType) -> Result<(), WsError> {
+    self
       .event_tx
       .send(Event::new(event, self.client_id.clone()))
       .await
-      .is_err()
-    {
-      eprintln!("Failed to send event");
-    }
-  }
-
-  fn try_send_reply(reply: WsReply, reply_tx: oneshot::Sender<WsReply>) {
-    if reply_tx.send(reply).is_err() {
-      eprintln!("Failed to send reply");
-    }
+      .map_err(|_| WsError::ChannelCommunicationFail)
   }
 
   async fn close(&mut self) {

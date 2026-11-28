@@ -356,26 +356,31 @@ fn get_routes(
 
           let machine = machine.clone();
 
-          if let Some(mut handle) = machine_handle {
-            tokio::spawn(async move {
-              while let Some(event) = handle.recv().await {
-                match event.event {
-                  EventType::Close(_,_) => {
-                    break;
-                  },
-                  EventType::Text(message) => {
-                    let _ = server_handle.send_text(machine.clone(), format!("Server received: \"{message}\"")).await;
-                  },
-                  _ => {}
+          match machine_handle {
+            Ok(mut handle) => {
+              tokio::spawn(async move {
+                while let Some(event) = handle.recv().await {
+                  match event.event {
+                    EventType::Close(_, _) => {
+                      break;
+                    }
+                    EventType::Text(message) => {
+                      let _ = server_handle.send_text(machine.clone(), format!("Server received: \"{message}\"")).await;
+                    }
+                    _ => {}
+                  }
                 }
-              }
-            });
-          };
+              });
+            }
+            Err(error) => {
+              eprintln!("{error}");
+            }
+          }
         }
         Err((error, mut connection)) => {
           response.status_code = HttpStatusCode::Status400;
           response.headers.set_header("Connection", "close");
-          response.body = Body::Text(error);
+          response.body = Body::Text(error.to_string());
 
           if let Err(error) = connection.as_mut().send_response(response).await {
             eprintln!("Failed to send response for failed WebSocket connection: {error}");

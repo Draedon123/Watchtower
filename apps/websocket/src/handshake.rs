@@ -1,3 +1,5 @@
+use std::{error::Error, fmt::Display};
+
 use crypto::base_64;
 use http::{http_method::HttpMethod, request::Request};
 use misc::uri::Uri;
@@ -13,18 +15,18 @@ pub struct Handshake {
 }
 
 impl Handshake {
-  pub fn from_request(request: &Request) -> Result<Self, String> {
+  pub fn from_request(request: &Request) -> Result<Self, HandshakeFail> {
     // https://datatracker.ietf.org/doc/html/rfc6455#section-4.2.1
 
     if let HttpMethod::Get = request.method {
     } else {
-      return Err(String::from("HTTP method must be GET"));
+      return Err(HandshakeFail::InvalidHttpMethod);
     };
 
     let host = request
       .headers
       .get_header("Host")
-      .ok_or(String::from("Host header missing"))?
+      .ok_or(HandshakeFail::MissingHost)?
       .clone();
 
     let upgrade = request
@@ -34,9 +36,7 @@ impl Handshake {
       .unwrap_or_default();
 
     if upgrade != "websocket" {
-      return Err(String::from(
-        "\"Upgrade\" header must be set to \"websocket\" (case insensitive)",
-      ));
+      return Err(HandshakeFail::InvalidUpgradeHeader);
     };
 
     let connection = request
@@ -46,19 +46,17 @@ impl Handshake {
       .unwrap_or_default();
 
     if connection != "upgrade" {
-      return Err(String::from(
-        "\"Connection\" header must be set to \"upgrade\" (case insensitive)",
-      ));
+      return Err(HandshakeFail::InvalidConnectionHeader);
     };
 
     let key = request
       .headers
       .get_header("Sec-Websocket-Key")
       .cloned()
-      .ok_or(String::from("Websocket key not provided"))?;
+      .ok_or(HandshakeFail::InvalidKey)?;
 
     if base_64::decode(&key).len() != 16 {
-      return Err(String::from("Decoded key is not 16 bytes"));
+      return Err(HandshakeFail::InvalidKey);
     }
 
     let protocols: Vec<_> = request
@@ -75,10 +73,8 @@ impl Handshake {
       .headers
       .get_header("Sec-Websocket-Version")
       .map(|header| header.parse::<u8>())
-      .ok_or(String::from("\"Sec-Websocket-Version\" header must be set"))?
-      .map_err(|error| {
-        format!("Malformed \"Sec-Websocket-Version\" header: {error}")
-      })?;
+      .ok_or(HandshakeFail::InvalidVersion)?
+      .map_err(|_| HandshakeFail::InvalidVersion)?;
 
     Ok(Self {
       resource_name: Self::get_resource_name(&request.uri),
@@ -106,6 +102,49 @@ impl Handshake {
     };
 
     resource_name
+  }
+}
+
+#[derive(Debug)]
+pub enum HandshakeFail {
+  InvalidHttpMethod,
+  InvalidURI,
+  MissingHost,
+  InvalidUpgradeHeader,
+  InvalidConnectionHeader,
+  InvalidKey,
+  InvalidVersion,
+  SendFail,
+}
+
+impl Error for HandshakeFail {}
+
+impl Display for HandshakeFail {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    match self {
+      Self::InvalidHttpMethod => {
+        write!(f, "Invalid Http Method: Method must be {}", HttpMethod::Get)
+      }
+
+      Self::InvalidURI => write!(f, "Invalid URI"),
+
+      Self::MissingHost => write!(f, "Missing \"Host\" HTTP header"),
+      Self::InvalidUpgradeHeader => write!(
+        f,
+        "Invalid \"Upgrade\" HTTP header. Header must be \"websocket\""
+      ),
+      Self::InvalidConnectionHeader => write!(
+        f,
+        "Invalid \"Connection\" HTTP header. Header must be \"upgrade\""
+      ),
+      Self::InvalidKey => write!(f, "Invalid WebSocket key"),
+      Self::InvalidVersion => {
+        write!(f, "Invalid WebSocket version. Version must be \"13\"")
+      }
+      Self::SendFail => {
+        write!(f, "Failed to send handshake response")
+      }
+    }
   }
 }
 
