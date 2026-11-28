@@ -23,6 +23,7 @@ impl ClientHandle {
   pub async fn new(
     uri: Uri,
     client_id: String,
+    base_headers: Option<Headers>,
   ) -> Result<(Self, mpsc::Receiver<Event>), String> {
     let (command_tx, command_rx) = mpsc::channel::<Command>(32);
     let (event_tx, event_rx) = mpsc::channel::<Event>(32);
@@ -44,15 +45,17 @@ impl ClientHandle {
     let extensions: Vec<String> = Vec::new();
     let protocols: Vec<String> = Vec::new();
 
-    request.headers = Headers::from(vec![
-      ("Upgrade", "websocket"),
-      ("Connection", "Upgrade"),
-      ("Host", uri.get_host()),
-      ("Sec-WebSocket-Key", &key),
-      ("Sec-WebSocket-Extensions", &extensions.join(", ")),
-      ("Sec-WebSocket-Protocol", &protocols.join(", ")),
-      ("Sec-WebSocket-Version", "13"),
-    ]);
+    let mut base_headers = base_headers.unwrap_or_default();
+    base_headers
+      .add_header("Upgrade", "websocket")
+      .add_header("Connection", "Upgrade")
+      .add_header("Host", uri.get_host())
+      .add_header("Sec-WebSocket-Key", &key)
+      .add_header("Sec-WebSocket-Extensions", &extensions.join(", "))
+      .add_header("Sec-WebSocket-Protocol", &protocols.join(", "))
+      .add_header("Sec-WebSocket-Version", "13");
+
+    request.headers = base_headers;
 
     request.uri = uri;
     request.method = HttpMethod::Get;

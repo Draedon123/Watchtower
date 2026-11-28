@@ -240,7 +240,7 @@ fn get_routes(
   let server_password = password.clone();
   routes.route("/machine/[machine]/set", HttpMethod::Post, move |request, response, connection| {
     let data = data_writer.clone();
-    let server_password = Arc::clone(&server_password);
+    let server_password = server_password.clone();
 
     Box::pin(async move {
       if !respond_if_unauthenticated(request, response, &server_password) {
@@ -338,10 +338,16 @@ fn get_routes(
   );
 
   let handle = handle.clone();
+  let server_password = password.clone();
   routes.route("/machine/[machine]/websocket", HttpMethod::Get, move |request, response, connection| {
     let server_handle = handle.clone();
+    let server_password = server_password.clone();
 
     Box::pin(async move {
+      if !respond_if_unauthenticated(request, response, &server_password) {
+        return RouteResult::Respond(connection);
+      };
+
       let machine = request.slugs.get("machine").expect("[machine] slug is present in route path");
       let result = server_handle.handle_http_request(machine.clone(), &request.http_request, connection).await;
 

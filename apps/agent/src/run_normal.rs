@@ -68,6 +68,10 @@ async fn listen_on_websocket(config: &Config, hostname: &str) {
     ))
     .unwrap(),
     hostname.to_owned(),
+    Some(Headers::from(vec![(
+      "Authorization",
+      &config.password as &str,
+    )])),
   )
   .await
   .unwrap();
