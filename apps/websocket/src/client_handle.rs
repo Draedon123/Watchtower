@@ -17,14 +17,13 @@ use crate::{
 
 pub struct ClientHandle {
   command_tx: mpsc::Sender<Command>,
-  event_rx: mpsc::Receiver<Event>,
 }
 
 impl ClientHandle {
   pub async fn new(
     uri: Uri,
     client_id: String,
-  ) -> Result<(Self, ServerClient), String> {
+  ) -> Result<(Self, mpsc::Receiver<Event>), String> {
     let (command_tx, command_rx) = mpsc::channel::<Command>(32);
     let (event_tx, event_rx) = mpsc::channel::<Event>(32);
 
@@ -63,19 +62,18 @@ impl ClientHandle {
     match response {
       Ok(response) => {
         if Self::validate_response(&response, &extensions, &protocols, &key) {
-          let handle = Self {
-            command_tx,
-            event_rx,
-          };
+          let handle = Self { command_tx };
 
-          let client = ServerClient::new(
+          let mut client = ServerClient::new(
             connection.into_stream(),
             command_rx,
             event_tx,
             client_id,
           );
 
-          Ok((handle, client))
+          tokio::spawn(async move { client.run().await });
+
+          Ok((handle, event_rx))
         } else {
           Err(String::from("Invalid handshake"))
         }
