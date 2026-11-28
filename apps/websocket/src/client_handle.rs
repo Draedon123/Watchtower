@@ -91,6 +91,12 @@ impl ClientHandle {
     self.send_command(command).await
   }
 
+  pub async fn ping(&self, payload: Option<Vec<u8>>) -> WsReply {
+    let command = CommandType::Ping(payload);
+
+    self.send_command(command).await
+  }
+
   async fn send_command(&self, command: CommandType) -> WsReply {
     let (reply_tx, reply_rx) = oneshot::channel::<WsReply>();
     let command = Command { command, reply_tx };

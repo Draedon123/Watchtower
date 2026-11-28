@@ -360,6 +360,8 @@ fn get_routes(
             Err(error) => eprintln!("HTTP Server received no reply from WebSocket Server: {error}"),
           };
 
+          server_handle.send_ping(machine.clone(), None).await;
+
           let machine = machine.clone();
 
           match machine_handle {
@@ -373,6 +375,9 @@ fn get_routes(
                     }
                     EventType::Text(message) => {
                       println!("HTTP Server received message from {machine}: {message}");
+                    }
+                    EventType::Ping(_) => {
+                      println!("received ping");
                     }
                     _ => {}
                   }

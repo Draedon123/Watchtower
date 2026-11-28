@@ -76,6 +76,10 @@ async fn listen_on_websocket(config: &Config, hostname: &str) {
   .await
   .unwrap();
 
+  if let Err(error) = websocket_handle.ping(None).await {
+    eprintln!("Failed to send ping: {error}");
+  };
+
   tokio::spawn(async move {
     // move it in!
     let websocket_handle = websocket_handle;
@@ -85,7 +89,11 @@ async fn listen_on_websocket(config: &Config, hostname: &str) {
         EventType::Text(message) => {
           handle_websocket_message(message, &websocket_handle).await
         }
-        _ => false,
+        EventType::Ping(_) => {
+          println!("received ping");
+          true
+        }
+        _ => true,
       };
 
       if !ok {

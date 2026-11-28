@@ -150,6 +150,11 @@ impl ServerClient {
         self.send_event(event).await
       }
       OpCode::Ping => {
+        let pong = Frame::pong(Some(frame.payload.clone()), None).unwrap();
+        if let Err(error) = pong.write_to_buffer(&mut self.writer).await {
+          eprintln!("Failed to send pong: {error}");
+        };
+
         let event = EventType::Ping(frame.payload);
         self.send_event(event).await
       }
