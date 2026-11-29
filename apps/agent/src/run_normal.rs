@@ -1,6 +1,11 @@
+use std::time::Duration;
+
 use http::{client::Client, header::Headers};
 use tokio::time::{self, sleep};
-use websocket::{client_handle::ClientHandle, server_client::EventType};
+use websocket::{
+  client_handle::ClientHandle, server_client::EventType,
+  ws_status_code::WsStatusCode,
+};
 
 use crate::{
   config::Config,
@@ -83,21 +88,47 @@ async fn listen_on_websocket(config: &Config, hostname: &str) {
   tokio::spawn(async move {
     // move it in!
     let websocket_handle = websocket_handle;
+    let mut missed_pongs = 0;
 
-    while let Some(event) = receiver.recv().await {
-      let ok = match event.event {
-        EventType::Text(message) => {
-          handle_websocket_message(message, &websocket_handle).await
-        }
-        EventType::Ping(_) => {
-          println!("received ping");
-          true
-        }
-        _ => true,
-      };
+    loop {
+      tokio::select! {
+        message = receiver.recv() => {
+          match message {
+            Some(event) => {
+              let ok = match event.event {
+                EventType::Text(message) => {
+                  handle_websocket_message(message, &websocket_handle).await
+                }
+                EventType::Ping(_) => {
+                  println!("received ping");
+                  true
+                }
+                _ => true,
+              };
 
-      if !ok {
-        break;
+              if !ok {
+                break;
+              }
+            },
+            None => {
+              websocket_handle.close(None).await;
+              break;
+            }
+          }
+        },
+
+        _ = sleep(Duration::from_secs(2)) => {
+          websocket_handle.ping(None).await;
+
+          missed_pongs += 1;
+
+          if missed_pongs >= 3 {
+            eprintln!("Missed 3 pongs. Closing");
+            websocket_handle.close(Some((WsStatusCode::Normal, Some(String::from("Found no response for three consecutive pings"))))).await;
+
+            break;
+          }
+        }
       }
     }
   });

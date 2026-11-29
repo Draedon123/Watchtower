@@ -2,12 +2,15 @@ use http::response::Response;
 use http::{body::Body, header::Headers};
 use std::env;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::RwLock;
 use tokio::task::JoinSet;
+use tokio::time::sleep;
 use watchtower_server::route::RouteResult;
 use websocket::server::Server as WsServer;
 use websocket::server_client::EventType;
 use websocket::ws_server_handle::WsServerHandle;
+use websocket::ws_status_code::WsStatusCode;
 
 use http::http_method::HttpMethod;
 use http::http_status_codes::HttpStatusCode;
@@ -360,28 +363,52 @@ fn get_routes(
             Err(error) => eprintln!("HTTP Server received no reply from WebSocket Server: {error}"),
           };
 
-          server_handle.send_ping(machine.clone(), None).await;
-
           let machine = machine.clone();
 
           match machine_handle {
             Ok(mut handle) => {
               tokio::spawn(async move {
-                while let Some(event) = handle.recv().await {
-                  match event.event {
-                    EventType::Close(_, _) => {
-                      println!("HTTP Server closing WebSocket connection");
-                      break;
+                let mut missed_pongs = 0;
+
+                loop {
+
+                  tokio::select! {
+                    event = handle.recv() => {
+                      match event {
+                        Some(event) => {
+                          match event.event {
+                            EventType::Close(_, _) => {
+                              println!("HTTP Server closing WebSocket connection");
+                              break;
+                            }
+                            EventType::Text(message) => {
+                              println!("HTTP Server received message from {machine}: {message}");
+                            }
+                            EventType::Pong(_) => {
+                              missed_pongs = 0;
+                            }
+                            _ => {}
+                          }
+                        },
+                        None => {
+                          return;
+                        }
+                      }
+                    },
+
+                    _ = sleep(Duration::from_secs(2)) => {
+                      server_handle.send_ping(machine.clone(), None).await;
+
+                      missed_pongs += 1;
+
+                      if missed_pongs >= 3 {
+                        eprintln!("Missed 3 pongs. Closing");
+                        server_handle.close(machine.clone(), Some((WsStatusCode::Normal, Some(String::from("Found no response for three consecutive pings"))))).await;
+                        return;
+                      }
                     }
-                    EventType::Text(message) => {
-                      println!("HTTP Server received message from {machine}: {message}");
-                    }
-                    EventType::Ping(_) => {
-                      println!("received ping");
-                    }
-                    _ => {}
                   }
-                }
+                };
               });
             }
             Err(error) => {
@@ -410,3 +437,5 @@ fn get_routes(
 fn invalid_body_error(response: &mut Response) {
   response.status_code = HttpStatusCode::Status400;
 }
+
+fn handle_websocket() {}

@@ -13,6 +13,7 @@ use crate::{
   server_client::{Command, CommandType, Event, ServerClient},
   utils::get_accept_key,
   ws_message::{WsError, WsReply},
+  ws_status_code::WsStatusCode,
 };
 
 pub struct ClientHandle {
@@ -93,6 +94,15 @@ impl ClientHandle {
 
   pub async fn ping(&self, payload: Option<Vec<u8>>) -> WsReply {
     let command = CommandType::Ping(payload);
+
+    self.send_command(command).await
+  }
+
+  pub async fn close(
+    self,
+    status_code_and_reason: Option<(WsStatusCode, Option<String>)>,
+  ) -> WsReply {
+    let command = CommandType::Close(status_code_and_reason);
 
     self.send_command(command).await
   }

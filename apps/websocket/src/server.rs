@@ -147,8 +147,8 @@ impl Server {
         self.private_client_handles.remove(&event.client_id);
 
         println!(
-          "Closed connection \"{:#?}\". Status: {}. Reason: {:#?}",
-          status_code, event.client_id, reason
+          "Closed connection \"{}\". Status: {:#?}. Reason: {:#?}",
+          event.client_id, status_code, reason
         );
 
         if let Some(tx) = self.public_client_handles.remove(&event.client_id)
