@@ -357,7 +357,7 @@ fn get_routes(
       match result {
         Ok(Some(Err(error))) => {
           eprintln!("{error}");
-        },
+        }
         Ok(_) => {
           let machine_handle = server_handle.get_event_receiver(machine.clone()).await;
           let machine = machine.clone();
@@ -368,7 +368,6 @@ fn get_routes(
                 let mut missed_pongs = 0;
 
                 loop {
-
                   tokio::select! {
                     event = handle.recv() => {
                       match event {
@@ -402,7 +401,7 @@ fn get_routes(
                       }
                     }
                   }
-                };
+                }
               });
             }
             Err(error) => {
@@ -428,91 +427,79 @@ fn get_routes(
 
   let server_handle = handle.clone();
   let data_reader = data.clone();
-  routes.route(
-    "/machine/[machine]/fs",
-    HttpMethod::Post,
-    move |request, response, connection| {
-      let server_handle = server_handle.clone();
-      let data = data_reader.clone();
+  routes.route("/machine/[machine]/fs", HttpMethod::Post, move |request, response, connection| {
+    let server_handle = server_handle.clone();
+    let data = data_reader.clone();
 
-      Box::pin(async move {
-        let machine = request
-          .slugs
-          .get("machine")
-          .expect("[machine] slug is present in route path")
-          .clone();
+    Box::pin(async move {
+      let machine = request.slugs.get("machine").expect("[machine] slug is present in route path").clone();
 
-        let directory = request.http_request.body.utf8();
+      let directory = request.http_request.body.utf8();
 
-        if let Err(error) = directory {
-          response.status_code = HttpStatusCode::Status400;
-          response.body = Body::Text(format!("Received invalid utf8 in body: {error}"));
+      if let Err(error) = directory {
+        response.status_code = HttpStatusCode::Status400;
+        response.body = Body::Text(format!("Received invalid utf8 in body: {error}"));
 
-          return RouteResult::Respond(connection);
-        }
+        return RouteResult::Respond(connection);
+      }
 
-        let directory = directory.expect("Err variant already checked");
+      let directory = directory.expect("Err variant already checked");
 
-        if !data.read().await.contains_machine(&machine) {
-          response.status_code = HttpStatusCode::Status400;
-          response.body = Body::Text(String::from("Machine not found"));
+      if !data.read().await.contains_machine(&machine) {
+        response.status_code = HttpStatusCode::Status400;
+        response.body = Body::Text(String::from("Machine not found"));
 
-          return RouteResult::Respond(connection);
-        };
+        return RouteResult::Respond(connection);
+      };
 
-        let mut machine_handle =
-          match server_handle.get_event_receiver(machine.clone()).await {
-            Ok(handle) => handle,
-            Err(error) => {
-              response.status_code = HttpStatusCode::Status400;
-              response.body = Body::Text(error.to_string());
-
-              return RouteResult::Respond(connection);
-            }
-          };
-
-        if let Err(error) = server_handle
-          .send_text(machine, format!("list_directory\n{directory}"))
-          .await
-        {
+      let mut machine_handle = match server_handle.get_event_receiver(machine.clone()).await {
+        Ok(handle) => handle,
+        Err(error) => {
           response.status_code = HttpStatusCode::Status400;
           response.body = Body::Text(error.to_string());
 
           return RouteResult::Respond(connection);
-        };
+        }
+      };
 
-        tokio::select!{
-          event = machine_handle.recv() => {
-            match event {
-              Some(event) => {
-                if let EventType::Text(directories) = event.event {
-                  response.status_code = HttpStatusCode::Status200;
-                  response.body = Body::Text(directories);
+      if let Err(error) = server_handle.send_text(machine, format!("list_directory\n{directory}")).await {
+        response.status_code = HttpStatusCode::Status400;
+        response.body = Body::Text(error.to_string());
 
-                  return RouteResult::Respond(connection);
-                }
-              }
-              None => {
-                response.status_code = HttpStatusCode::Status500;
-                response.body = Body::Text(String::from("Internal server error"));
+        return RouteResult::Respond(connection);
+      };
+
+      tokio::select! {
+        event = machine_handle.recv() => {
+          match event {
+            Some(event) => {
+              if let EventType::Text(directories) = event.event {
+                response.status_code = HttpStatusCode::Status200;
+                response.body = Body::Text(directories);
 
                 return RouteResult::Respond(connection);
               }
             }
-          },
+            None => {
+              response.status_code = HttpStatusCode::Status500;
+              response.body = Body::Text(String::from("Internal server error"));
 
-          _ = sleep(Duration::from_secs(5)) => {
-            response.status_code = HttpStatusCode::Status408;
-            response.body = Body::Text(String::from("Response timed out"));
-
-            return RouteResult::Respond(connection);
+              return RouteResult::Respond(connection);
+            }
           }
-        }
+        },
 
-        RouteResult::Respond(connection)
-      })
-    },
-  );
+        _ = sleep(Duration::from_secs(5)) => {
+          response.status_code = HttpStatusCode::Status408;
+          response.body = Body::Text(String::from("Response timed out"));
+
+          return RouteResult::Respond(connection);
+        }
+      }
+
+      RouteResult::Respond(connection)
+    })
+  });
 
   routes
 }

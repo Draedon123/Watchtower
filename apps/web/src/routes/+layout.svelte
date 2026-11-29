@@ -1,9 +1,9 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import NotificationManager from "$lib/components/notifications/NotificationManager.svelte";
-  import { notifications } from "$lib/notifications.svelte";
-  import { connectionStatus, updateMachines } from "$lib/request.svelte";
+  import NotificationManager from "#lib/components/notifications/NotificationManager.svelte";
+  import { notifications } from "#lib/notifications.svelte.ts";
+  import { connectionStatus, updateMachines } from "#lib/request.svelte.ts";
   import { onDestroy, onMount } from "svelte";
 
   let { children } = $props();
@@ -100,11 +100,11 @@
 
 <nav>
   {@render Tab(resolve("/"), "Overview")}
-  {@render Tab(resolve("/machines"), "Machines")}
+  {@render Tab(resolve("machines"), "Machines")}
   {#if Array.isArray(connectionStatus.connectedMachines)}
     {#each connectionStatus.connectedMachines as machine, i (machine)}
       {@render Tab(
-        resolve(`/machine?key=${machine}`),
+        resolve(`machine?key=${machine}`),
         machine,
         1,
         i === connectionStatus.connectedMachines.length - 1

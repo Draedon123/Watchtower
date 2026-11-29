@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { notifications } from "$lib/notifications.svelte";
+  import { notifications } from "#lib/notifications.svelte.ts";
   import Notification from "./Notification.svelte";
 
   // TODO: fix everything

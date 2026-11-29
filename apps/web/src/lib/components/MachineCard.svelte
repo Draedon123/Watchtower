@@ -1,12 +1,6 @@
 <script lang="ts" module>
-  type Nullable<T> = {
-    [P in keyof T]: T[P] | null;
-  };
-
-  type MemoryData = {
-    total_kib: number;
-    available_kib: number;
-  };
+  type Nullable<T> = { [P in keyof T]: T[P] | null };
+  type MemoryData = { total_kib: number; available_kib: number };
 
   type MachineData = Partial<
     Nullable<{
@@ -55,7 +49,7 @@
   });
 </script>
 
-<a href={resolve(`/machine?key=${data.name}`)} class="container">
+<a href={resolve(`machine?key=${data.name}`)} class="container">
   <!-- data is undefined for a split second after the /machines page loads -->
   <h2>{data.name === undefined ? "Loading" : data.name}</h2>
 
@@ -115,7 +109,7 @@
       xLabel={{ message: "Time (s)" }}
       yLabel={{ message: "CPU Usage %" }}
       yTickFormat={(percent) => Math.round(100 * percent).toString() + "%"}
-    ></LineGraph>
+    />
   </div>
 </a>
 

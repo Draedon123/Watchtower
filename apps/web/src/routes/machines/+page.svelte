@@ -1,12 +1,12 @@
 <script lang="ts">
-  import ConnectionFailure from "$lib/components/ConnectionFailure.svelte";
+  import ConnectionFailure from "#lib/components/ConnectionFailure.svelte";
   import MachineCard, {
     type MachineData,
-  } from "$lib/components/MachineCard.svelte";
+  } from "#lib/components/MachineCard.svelte";
   import {
     connectionStatus,
     getAllStatisticsByMachine,
-  } from "$lib/request.svelte";
+  } from "#lib/request.svelte.ts";
   import { onDestroy, onMount } from "svelte";
 
   let machineData: (MachineData | null)[] = $state([]);

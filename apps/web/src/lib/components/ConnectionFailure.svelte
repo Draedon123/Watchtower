@@ -3,8 +3,8 @@
     currentTime_ms,
     msToString,
     relativeTimeToString,
-  } from "$lib/dateTime";
-  import { connectionStatus } from "$lib/request.svelte";
+  } from "#lib/dateTime.ts";
+  import { connectionStatus } from "#lib/request.svelte.ts";
   import { onDestroy, onMount } from "svelte";
 
   let currentTime = $state(currentTime_ms());

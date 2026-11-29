@@ -2,10 +2,13 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import ConnectionFailure from "$lib/components/ConnectionFailure.svelte";
-  import type { MemoryData } from "$lib/components/MachineCard.svelte";
-  import { F32Value, Vec2U64Value } from "$lib/DataTypes";
-  import { connectionStatus, getAllStatisticsByKey } from "$lib/request.svelte";
+  import ConnectionFailure from "#lib/components/ConnectionFailure.svelte";
+  import type { MemoryData } from "#lib/components/MachineCard.svelte";
+  import { F32Value, Vec2U64Value } from "#lib/DataTypes.ts";
+  import {
+    connectionStatus,
+    getAllStatisticsByKey,
+  } from "#lib/request.svelte.ts";
   import { onDestroy, onMount } from "svelte";
 
   let redirect = $derived(page.url.searchParams.get("redirect"));

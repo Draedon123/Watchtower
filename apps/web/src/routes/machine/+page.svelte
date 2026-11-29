@@ -2,14 +2,14 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import MachineCard from "$lib/components/MachineCard.svelte";
-  import type { MachineData } from "$lib/components/MachineCard.svelte";
+  import MachineCard from "#lib/components/MachineCard.svelte";
+  import type { MachineData } from "#lib/components/MachineCard.svelte";
   import {
     connectionStatus,
     getAllStatisticsByMachine,
     listDirectory,
     type DirectoryEntry,
-  } from "$lib/request.svelte";
+  } from "#lib/request.svelte.ts";
   import { onDestroy, onMount, untrack } from "svelte";
 
   let machineName = $derived(page.url.searchParams.get("key"));
@@ -50,7 +50,7 @@
 
   onMount(async () => {
     if (machineName === null || machineName === "") {
-      goto(resolve("/machines"));
+      goto(resolve("machines"));
       return;
     }
 
