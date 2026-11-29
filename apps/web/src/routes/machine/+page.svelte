@@ -21,7 +21,7 @@
       Array.isArray(connectionStatus.connectedMachines) &&
       connectionStatus.connectedMachines.includes(machineName)
   );
-  let current_directory = $state("./");
+  let current_directory = $state("/");
   let directory_contents: Promise<DirectoryEntry[]> | null = $derived(
     machineExists
       ? listDirectory(machineName as string, current_directory)
@@ -93,6 +93,33 @@
       <p>Loading files...</p>
     {:then contents}
       <ul>
+        {#if current_directory !== "./" && current_directory !== "." && current_directory !== "/"}
+          {@const onClick = (event: KeyboardEvent | MouseEvent) => {
+            if (
+              event instanceof KeyboardEvent &&
+              event.key !== " " &&
+              event.key !== "Enter"
+            ) {
+              return;
+            }
+
+            current_directory = current_directory
+              .split("/")
+              .slice(0, -1)
+              .join("/");
+
+            console.log(current_directory);
+          }}
+          <li>
+            <span
+              class="directory"
+              tabindex="0"
+              role="button"
+              onkeyup={onClick}
+              onclick={onClick}>../</span
+            >
+          </li>
+        {/if}
         {#each contents as child (child)}
           {@const onClick = (event: MouseEvent | KeyboardEvent) => {
             if (child.type !== "dir") {
@@ -123,33 +150,6 @@
             {/if}
           </li>
         {/each}
-        {#if current_directory !== "./" && current_directory !== "."}
-          {@const onClick = (event: KeyboardEvent | MouseEvent) => {
-            if (
-              event instanceof KeyboardEvent &&
-              event.key !== " " &&
-              event.key !== "Enter"
-            ) {
-              return;
-            }
-
-            current_directory = current_directory
-              .split("/")
-              .slice(0, -1)
-              .join("/");
-
-            console.log(current_directory);
-          }}
-          <li>
-            <span
-              class="directory"
-              tabindex="0"
-              role="button"
-              onkeyup={onClick}
-              onclick={onClick}>../</span
-            >
-          </li>
-        {/if}
       </ul>
     {:catch error}
       <p>Failed to load files: {error}</p>

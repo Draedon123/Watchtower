@@ -194,7 +194,7 @@ async fn handle_list_directory(
   directory: &str,
   handle: &ClientHandle,
 ) -> bool {
-  match fs::canonicalize(Path::new(directory)) {
+  match fs::canonicalize(file_root.join(Path::new(&format!("./{directory}")))) {
     Ok(path) => {
       if !(path.starts_with(file_root)) {
         let _ = handle
