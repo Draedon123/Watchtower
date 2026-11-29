@@ -158,10 +158,20 @@ async function getAllStatisticsByKey(
   return data;
 }
 
+async function listDirectory(
+  machine: string,
+  directory: string
+): Promise<string[]> {
+  const response = await post(`machine/${machine}/fs/${directory}`);
+
+  return response.split("\n");
+}
+
 export {
   post,
   updateMachines,
   getAllStatisticsByMachine,
   getAllStatisticsByKey,
   connectionStatus,
+  listDirectory,
 };

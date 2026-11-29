@@ -197,6 +197,10 @@ impl Data {
       .ok_or(DataResultError::KeyNotFound(data_key.to_owned()))
   }
 
+  pub fn contains_machine(&self, machine: &str) -> bool {
+    self.data_by_machine.contains_key(machine)
+  }
+
   pub fn list_machines(&self) -> Vec<&String> {
     self.data_by_machine.keys().collect()
   }

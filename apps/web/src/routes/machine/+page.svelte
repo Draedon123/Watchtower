@@ -7,6 +7,7 @@
   import {
     connectionStatus,
     getAllStatisticsByMachine,
+    listDirectory,
   } from "$lib/request.svelte";
   import { onDestroy, onMount, untrack } from "svelte";
 
@@ -18,6 +19,9 @@
     machineName !== null &&
       Array.isArray(connectionStatus.connectedMachines) &&
       connectionStatus.connectedMachines.includes(machineName)
+  );
+  let directory_contents: Promise<string[]> | null = $state(
+    machineExists ? listDirectory(machineName as string, "foo") : null
   );
 
   // hack to force a full and instant refresh of `data` and the `MachineCard`
@@ -52,6 +56,7 @@
       }
 
       data = (await getAllStatisticsByMachine([machineName]))[0];
+
       hasLoadedData = true;
     }, 1000);
   });
@@ -65,11 +70,6 @@
 </script>
 
 <h1>{machineName}</h1>
-
-<p>
-  Placeholder! This page is meant to display more detailed information but has
-  not been implemented yet
-</p>
 
 {#if machineExists}
   <div class="card">
@@ -86,6 +86,20 @@
 {:else}
   <p style="text-align: center">Machine not found!</p>
 {/if}
+
+<h2>Files</h2>
+
+{#await directory_contents}
+  <p>Loading files...</p>
+{:then contents}
+  <ul>
+    {#each contents as child (child)}
+      <li>{child}</li>
+    {/each}
+  </ul>
+{:catch error}
+  <p>Failed to load files: {error}</p>
+{/await}
 
 <style lang="scss">
   h1 {

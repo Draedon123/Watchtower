@@ -340,10 +340,10 @@ fn get_routes(
     },
   );
 
-  let handle = handle.clone();
+  let server_handle = handle.clone();
   let server_password = password.clone();
   routes.route("/machine/[machine]/websocket", HttpMethod::Get, move |request, response, connection| {
-    let server_handle = handle.clone();
+    let server_handle = server_handle.clone();
     let server_password = server_password.clone();
 
     Box::pin(async move {
@@ -418,6 +418,7 @@ fn get_routes(
         }
         Err((error, mut connection)) => {
           response.status_code = HttpStatusCode::Status400;
+          // TODO continue connection
           response.headers.set_header("Connection", "close");
           response.body = Body::Text(error.to_string());
 
@@ -431,11 +432,92 @@ fn get_routes(
     })
   });
 
+  let server_handle = handle.clone();
+  let data_reader = data.clone();
+  routes.route(
+    "/machine/[machine]/fs/[directory]",
+    HttpMethod::Post,
+    move |request, response, connection| {
+      let server_handle = server_handle.clone();
+      let data = data_reader.clone();
+
+      Box::pin(async move {
+        let machine = request
+          .slugs
+          .get("machine")
+          .expect("[machine] slug is present in route path")
+          .clone();
+
+        let directory = request
+          .slugs
+          .get("directory")
+          .expect("[directory] slug is present in route path")
+          .clone();
+
+        if !data.read().await.contains_machine(&machine) {
+          response.status_code = HttpStatusCode::Status400;
+          response.body = Body::Text(String::from("Machine not found"));
+
+          return RouteResult::Respond(connection);
+        };
+
+        let mut machine_handle =
+          match server_handle.get_event_receiver(machine.clone()).await {
+            Ok(handle) => handle,
+            Err(error) => {
+              response.status_code = HttpStatusCode::Status400;
+              response.body = Body::Text(error.to_string());
+
+              return RouteResult::Respond(connection);
+            }
+          };
+
+        if let Err(error) = server_handle
+          .send_text(machine, format!("list_directory\n{directory}"))
+          .await
+        {
+          response.status_code = HttpStatusCode::Status400;
+          response.body = Body::Text(error.to_string());
+
+          return RouteResult::Respond(connection);
+        };
+
+        tokio::select!{
+          event = machine_handle.recv() => {
+            match event {
+              Some(event) => {
+                if let EventType::Text(directories) = event.event {
+                  response.status_code = HttpStatusCode::Status200;
+                  response.body = Body::Text(directories);
+
+                  return RouteResult::Respond(connection);
+                }
+              }
+              None => {
+                response.status_code = HttpStatusCode::Status500;
+                response.body = Body::Text(String::from("Internal server error"));
+
+                return RouteResult::Respond(connection);
+              }
+            }
+          },
+
+          _ = sleep(Duration::from_secs(5)) => {
+            response.status_code = HttpStatusCode::Status408;
+            response.body = Body::Text(String::from("Response timed out"));
+
+            return RouteResult::Respond(connection);
+          }
+        }
+
+        RouteResult::Respond(connection)
+      })
+    },
+  );
+
   routes
 }
 
 fn invalid_body_error(response: &mut Response) {
   response.status_code = HttpStatusCode::Status400;
 }
-
-fn handle_websocket() {}

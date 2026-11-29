@@ -1,8 +1,12 @@
-use std::collections::{HashMap, hash_map::Entry};
+use std::{
+  collections::{HashMap, hash_map::Entry},
+  mem::DropGuard,
+};
 
 use tokio::{
   net::TcpStream,
   sync::{mpsc, oneshot},
+  task::JoinSet,
 };
 
 use crate::{
@@ -19,7 +23,7 @@ pub struct Server {
   client_request_rx: mpsc::Receiver<ClientRequest>,
   client_request_tx: mpsc::Sender<ClientRequest>,
   private_client_handles: HashMap<String, mpsc::Sender<Command>>,
-  public_client_handles: HashMap<String, mpsc::Sender<Event>>,
+  public_client_handles: HashMap<String, Vec<mpsc::Sender<Event>>>,
 }
 
 impl Server {
@@ -151,25 +155,92 @@ impl Server {
           event.client_id, status_code, reason
         );
 
-        if let Some(tx) = self.public_client_handles.remove(&event.client_id)
-          && let Err(error) = tx
-            .send(Event {
-              event: EventType::Close(status_code, reason),
-              client_id: event.client_id,
-            })
-            .await
-        {
-          eprintln!("Failed to forward event from server: {error}");
+        if let Some(tx) = self.public_client_handles.remove(&event.client_id) {
+          let mut joinset = JoinSet::new();
+
+          for tx in tx {
+            // TODO: stop cloning everything
+            let client_id = event.client_id.clone();
+            let status_code = status_code.clone();
+            let reason = reason.clone();
+
+            joinset.spawn(async move {
+              tx.send(Event {
+                event: EventType::Close(status_code, reason),
+                client_id,
+              })
+              .await
+            });
+          }
+
+          let client_id = event.client_id.clone();
+          while let Some(result) = joinset.join_next().await {
+            let client_id = client_id.clone();
+            let status_code = status_code.clone();
+            let reason = reason.clone();
+
+            match result {
+              Ok(Ok(_)) => {}
+              Ok(Err(error)) => {
+                eprintln!(
+                  "Failed to forward event from server. Event: {:#?}. Error: {error}",
+                  Event::new(EventType::Close(status_code, reason), client_id)
+                );
+              }
+              Err(error) => {
+                eprintln!(
+                  "Failed to forward event from server. Event: {:#?}. Error: {error}",
+                  Event::new(EventType::Close(status_code, reason), client_id)
+                );
+              }
+            }
+          }
         }
       }
       _ => {
-        let client_id = event.client_id.clone();
-
-        if let Some(tx) = self.public_client_handles.get(&client_id)
-          && let Err(error) = tx.send(event).await
+        // TODO: fix code duplication
+        if let Some(txs) = self.public_client_handles.get_mut(&event.client_id)
         {
-          eprintln!("Failed to forward event from server: {error}");
-        };
+          let mut joinset = JoinSet::new();
+
+          // TODO: stop cloning everything
+          for tx in txs.clone() {
+            if tx.is_closed() {
+              txs.swap_remove(
+                txs
+                  .iter()
+                  .position(|sender| sender.same_channel(&tx))
+                  .unwrap(),
+              );
+
+              continue;
+            }
+
+            let event = event.clone();
+
+            joinset.spawn(async move { tx.send(event).await });
+          }
+
+          while let Some(result) = joinset.join_next().await {
+            let event = event.clone();
+
+            match result {
+              Ok(Ok(_)) => {}
+              Ok(Err(error)) => {
+                eprintln!(
+                  "Failed to forward event from server. Event: {:#?}. Error: {error}",
+                  event
+                );
+              }
+              Err(error) => {
+                eprintln!(
+                  "Failed to forward event from server. Event: {:#?}. Error: {error}",
+                  event
+                );
+              }
+            }
+          }
+        }
       }
     };
   }
@@ -237,11 +308,18 @@ impl Server {
       return;
     }
 
-    // TODO: handle duplicate client_id's
     let (client_tx, client_rx) = mpsc::channel::<Event>(32);
-    self
-      .public_client_handles
-      .insert(request.client_id, client_tx);
+    let entry = self.public_client_handles.entry(request.client_id);
+
+    match entry {
+      Entry::Occupied(mut entry) => {
+        let senders = entry.get_mut();
+        senders.push(client_tx);
+      }
+      Entry::Vacant(entry) => {
+        entry.insert(vec![client_tx]);
+      }
+    }
 
     if request.reply_tx.send(Some(client_rx)).is_err() {
       eprintln!("Sender dropped");
