@@ -2,6 +2,8 @@
 
 Software to monitor multiple Linux machines, built with Rust and SvelteKit. Consists of an agent that runs on each machine that communicates with a central server, which can then be queried and interfaced through a webpage.
 
+The agents and server use a custom-built HTTP library and WebSocket server for communication.
+
 Go check out an example deployment [here](https://watchtower.draedon.xyz)!
 
 # Usage
@@ -42,7 +44,7 @@ Note: the agent only runs on Linux devices
 2. `cd` into the location of the `watchtower-server` executable
 3. Run `./watchtower-server --password "YOUR_PASSWORD"`. For more help, run `./watchtower-server -h`
 4. `cd` into the location of the `watchtower-agent` executable
-5. Run `./watchtower-agent --password "YOUR_PASSWORD" --watchtower-address "ADDRESS:PORT"` where `ADDRESS:PORT` is the address and port of the server. Defaults to `127.0.0.1:9824`. For more help, run `./watchtower-agent -h`
+5. Run `./watchtower-agent --password "YOUR_PASSWORD" --watchtower-address "ADDRESS:PORT"` where `ADDRESS:PORT` is the address and port of the server. Defaults to `127.0.0.1:9824`. Note that by default, all users will be able to access the files in your current working directory. To change this, set the `--file-root` setting to a different, potentially empty directory. For more help, run `./watchtower-agent -h`.
 6. `cd` into the location of the webpage
 7. Host the webpage located with any method. Possible methods include (but are not limited to) running `pnpm preview` or hosting it on Vercel/other static site hosters
 
