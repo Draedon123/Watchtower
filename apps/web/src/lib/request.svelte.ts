@@ -174,7 +174,7 @@ async function listDirectory(
   directory: string
 ): Promise<DirectoryEntry[]> {
   const response = await post(`machine/${machine}/fs`, directory);
-  const lines = response.split("\n");
+  const lines = response.trim().split("\n");
 
   if (lines[0] === "Error") {
     throw lines.slice(1).join("\n");
