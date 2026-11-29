@@ -31,8 +31,5 @@ async fn main() {
     RunMode::Help => {
       display_help_message();
     }
-    RunMode::Error => {
-      println!("Exiting");
-    }
   };
 }

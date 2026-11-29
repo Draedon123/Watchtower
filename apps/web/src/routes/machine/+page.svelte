@@ -20,8 +20,8 @@
       Array.isArray(connectionStatus.connectedMachines) &&
       connectionStatus.connectedMachines.includes(machineName)
   );
-  let directory_contents: Promise<string[]> | null = $state(
-    machineExists ? listDirectory(machineName as string, "foo") : null
+  let directory_contents: Promise<string[]> | null = $derived(
+    machineExists ? listDirectory(machineName as string, "./") : null
   );
 
   // hack to force a full and instant refresh of `data` and the `MachineCard`
@@ -69,7 +69,7 @@
   });
 </script>
 
-<h1>{machineName}</h1>
+<!-- <h1>{machineName}</h1> -->
 
 {#if machineExists}
   <div class="card">
@@ -83,23 +83,24 @@
       <MachineCard {...data} />
     {/if}
   </div>
+
+  <h2>Files</h2>
+
+  {#await directory_contents}
+    <p>Loading files...</p>
+  {:then contents}
+    <ul>
+      {#each contents as child (child)}
+        <li>{child}</li>
+      {/each}
+    </ul>
+  {:catch error}
+    <p>Failed to load files: {error}</p>
+  {/await}
 {:else}
+  <h1>{machineName}</h1>
   <p style="text-align: center">Machine not found!</p>
 {/if}
-
-<h2>Files</h2>
-
-{#await directory_contents}
-  <p>Loading files...</p>
-{:then contents}
-  <ul>
-    {#each contents as child (child)}
-      <li>{child}</li>
-    {/each}
-  </ul>
-{:catch error}
-  <p>Failed to load files: {error}</p>
-{/await}
 
 <style lang="scss">
   h1 {

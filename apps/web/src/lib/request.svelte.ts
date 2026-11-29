@@ -19,10 +19,15 @@ const connectionStatus: ConnectionStatus = $state({
   connectedMachines: null,
 });
 
-async function request(method: string, path: string): Promise<string> {
+async function request(
+  method: string,
+  path: string,
+  body?: string
+): Promise<string> {
   try {
     const response = await fetch(`${WATCHTOWER_ADDRESS}/${path}`, {
       method,
+      body,
     });
 
     if (!response.ok) {
@@ -43,8 +48,8 @@ async function request(method: string, path: string): Promise<string> {
   }
 }
 
-function post(path: string): Promise<string> {
-  return request("POST", path);
+function post(path: string, body?: string): Promise<string> {
+  return request("POST", path, body);
 }
 
 async function updateMachines(): Promise<void> {
@@ -162,9 +167,14 @@ async function listDirectory(
   machine: string,
   directory: string
 ): Promise<string[]> {
-  const response = await post(`machine/${machine}/fs/${directory}`);
+  const response = await post(`machine/${machine}/fs`, directory);
+  const lines = response.split("\n");
 
-  return response.split("\n");
+  if (lines[0] === "Error") {
+    throw lines.slice(1).join("\n");
+  } else {
+    return lines.slice(1);
+  }
 }
 
 export {

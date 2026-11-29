@@ -435,7 +435,7 @@ fn get_routes(
   let server_handle = handle.clone();
   let data_reader = data.clone();
   routes.route(
-    "/machine/[machine]/fs/[directory]",
+    "/machine/[machine]/fs",
     HttpMethod::Post,
     move |request, response, connection| {
       let server_handle = server_handle.clone();
@@ -448,11 +448,16 @@ fn get_routes(
           .expect("[machine] slug is present in route path")
           .clone();
 
-        let directory = request
-          .slugs
-          .get("directory")
-          .expect("[directory] slug is present in route path")
-          .clone();
+        let directory = request.http_request.body.utf8();
+
+        if let Err(error) = directory {
+          response.status_code = HttpStatusCode::Status400;
+          response.body = Body::Text(format!("Received invalid utf8 in body: {error}"));
+
+          return RouteResult::Respond(connection);
+        }
+
+        let directory = directory.expect("Err variant already checked");
 
         if !data.read().await.contains_machine(&machine) {
           response.status_code = HttpStatusCode::Status400;

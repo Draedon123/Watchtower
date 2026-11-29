@@ -1,4 +1,8 @@
-use std::time::Duration;
+use std::{
+  fs,
+  path::{Path, PathBuf},
+  time::Duration,
+};
 
 use http::{client::Client, header::Headers};
 use tokio::{
@@ -17,6 +21,7 @@ use crate::{
 };
 
 pub async fn run_normal(config: &Config, hostname: String) {
+  println!("File root is set to {:?}", config.file_root);
   println!("Connecting to server on {}", config.watchtower_uri);
 
   let mut client = Client::new();
@@ -114,7 +119,7 @@ async fn listen_on_websocket(
           Some(event) => {
             let ok = match event.event {
               EventType::Text(message) => {
-                handle_websocket_message(message, &websocket_handle).await
+                handle_websocket_message(config, message, &websocket_handle).await
               }
               EventType::Pong(_) => {
                 missed_pongs = 0;
@@ -154,6 +159,7 @@ async fn listen_on_websocket(
 }
 
 async fn handle_websocket_message(
+  config: &Config,
   message: String,
   handle: &ClientHandle,
 ) -> bool {
@@ -163,9 +169,11 @@ async fn handle_websocket_message(
   match first_line {
     Some(message_type) => match message_type {
       "list_directory" => match lines.next() {
-        Some(directory) => handle_list_directory(directory, handle).await,
+        Some(directory) => {
+          handle_list_directory(&config.file_root, directory, handle).await
+        }
         None => handle
-          .send_text(String::from("Missing directory parameter"))
+          .send_text(String::from("Error\nMissing directory parameter"))
           .await
           .is_ok(),
       },
@@ -181,6 +189,51 @@ async fn handle_websocket_message(
   }
 }
 
-async fn handle_list_directory(directory: &str, handle: &ClientHandle) -> bool {
-  handle.send_text(directory.to_owned()).await.is_ok()
+async fn handle_list_directory(
+  file_root: &Path,
+  directory: &str,
+  handle: &ClientHandle,
+) -> bool {
+  match fs::canonicalize(Path::new(directory)) {
+    Ok(path) => {
+      if !file_root.ends_with(&path) {
+        let _ = handle
+          .send_text(String::from("Error\nPermission denied"))
+          .await;
+        false
+      } else {
+        if !path.exists() {
+          let _ = handle
+            .send_text(String::from("Error\nFile does not exist"))
+            .await;
+          false
+        } else {
+          match fs::read_dir(path) {
+            Ok(iter) => {
+              let concatenated = iter
+                .filter_map(|entry| {
+                  entry.ok().and_then(|entry| {
+                    Some(format!("{}", entry.path().file_name()?.display()))
+                  })
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+
+              let message = format!("Ok\n{concatenated}");
+
+              handle.send_text(message).await.is_ok()
+            }
+            Err(error) => {
+              let _ = handle.send_text(error.to_string()).await;
+              false
+            }
+          }
+        }
+      }
+    }
+    Err(error) => handle
+      .send_text(format!("Error\nCould not resolve path: {error}"))
+      .await
+      .is_ok(),
+  }
 }
