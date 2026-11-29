@@ -9,6 +9,7 @@ use crate::{
   config::Config,
   system::{hostname::get_hostname, memory::Memory, register::loop_register},
   watchtower_bridge::{Bridge, send_to_watchtower},
+  websocket::listen_on_websocket,
 };
 
 pub trait Updatable {
@@ -190,12 +191,19 @@ impl Instance {
     let mut instances: Vec<Self> = Vec::with_capacity(num_instances);
 
     for id in 1..=num_instances {
+      let config = config.clone();
       let instance = Self::new(id, config.clone());
 
       match instance {
         Ok(mut instance) => {
+          let hostname = instance.hostname.clone();
+
           instance.register().await;
-          instances.push(instance)
+          instances.push(instance);
+
+          tokio::spawn(
+            async move { listen_on_websocket(&config, &hostname).await },
+          );
         }
         Err(error) => eprintln!("Failed to spawn test instance {id}: {error}"),
       }
