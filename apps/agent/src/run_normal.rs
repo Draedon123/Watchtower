@@ -1,7 +1,10 @@
 use std::time::Duration;
 
 use http::{client::Client, header::Headers};
-use tokio::time::{self, sleep};
+use tokio::{
+  task::JoinSet,
+  time::{self, sleep},
+};
 use websocket::{
   client_handle::ClientHandle, server_client::EventType,
   ws_status_code::WsStatusCode,
@@ -26,8 +29,25 @@ pub async fn run_normal(config: &Config, hostname: String) {
 
   loop_register(config, &mut client, &hostname).await;
 
-  listen_on_websocket(config, &hostname).await;
-  report_to_watchtower(&mut client, config, &hostname).await;
+  let mut joinset = JoinSet::<()>::new();
+
+  let config_1 = config.clone();
+  let hostname_1 = hostname.clone();
+  joinset.spawn(async move {
+    loop {
+      listen_on_websocket(&config_1, &hostname_1).await;
+      sleep(Duration::from_secs(1)).await;
+      eprintln!("WebSocket disconnected. Attempting reconnection");
+    }
+  });
+
+  let config_2 = config.clone();
+  let hostname_2 = hostname.clone();
+  joinset.spawn(async move {
+    report_to_watchtower(&mut client, &config_2, &hostname_2).await;
+  });
+
+  joinset.join_all().await;
 }
 
 /// Loops indefinitely
@@ -42,7 +62,7 @@ async fn report_to_watchtower(
 
   let _ = cpu_usage.get_usage();
 
-  let mut statistics: Vec<Box<dyn Bridge>> = vec![
+  let mut statistics: Vec<Box<dyn Bridge + Send>> = vec![
     Box::new(cpu_usage),
     Box::new(physical_memory),
     Box::new(swap_memory),
@@ -65,7 +85,10 @@ async fn report_to_watchtower(
   }
 }
 
-async fn listen_on_websocket(config: &Config, hostname: &str) {
+async fn listen_on_websocket(
+  config: &Config,
+  hostname: &str,
+) -> Result<(), String> {
   let (websocket_handle, mut receiver) = ClientHandle::new(
     misc::uri::Uri::new(&format!(
       "ws://{}/machine/{hostname}/websocket",
@@ -78,64 +101,56 @@ async fn listen_on_websocket(config: &Config, hostname: &str) {
       &config.password as &str,
     )])),
   )
-  .await
-  .unwrap();
+  .await?;
 
-  if let Err(error) = websocket_handle.ping(None).await {
-    eprintln!("Failed to send ping: {error}");
-  };
+  println!("WebSocket connected");
 
-  tokio::spawn(async move {
-    // move it in!
-    let websocket_handle = websocket_handle;
-    let mut missed_pongs = 0;
+  let mut missed_pongs = 0;
 
-    loop {
-      tokio::select! {
-        message = receiver.recv() => {
-          match message {
-            Some(event) => {
-              let ok = match event.event {
-                EventType::Text(message) => {
-                  handle_websocket_message(message, &websocket_handle).await
-                }
-                EventType::Ping(_) => {
-                  true
-                },
-                EventType::Pong(_) => {
-                  missed_pongs = 0;
-
-                  true
-                }
-                _ => true,
-              };
-
-              if !ok {
-                break;
+  loop {
+    tokio::select! {
+      message = receiver.recv() => {
+        match message {
+          Some(event) => {
+            let ok = match event.event {
+              EventType::Text(message) => {
+                handle_websocket_message(message, &websocket_handle).await
               }
-            },
-            None => {
-              websocket_handle.close(None).await;
+              EventType::Pong(_) => {
+                missed_pongs = 0;
+
+                true
+              }
+              _ => true,
+            };
+
+            if !ok {
               break;
             }
-          }
-        },
-
-        _ = sleep(Duration::from_secs(2)) => {
-          websocket_handle.ping(None).await;
-
-          missed_pongs += 1;
-
-          if missed_pongs >= 3 {
-            eprintln!("Missed 3 pongs. Closing");
-            websocket_handle.close(Some((WsStatusCode::Normal, Some(String::from("Found no response for three consecutive pings"))))).await;
-
+          },
+          None => {
+            websocket_handle.close(None).await;
             break;
           }
         }
+      },
+
+      _ = sleep(Duration::from_secs(2)) => {
+        websocket_handle.ping(None).await;
+
+        missed_pongs += 1;
+
+        if missed_pongs >= 3 {
+          eprintln!("Missed 3 pongs. Closing");
+          websocket_handle.close(Some((WsStatusCode::Normal, Some(String::from("Found no response for three consecutive pings"))))).await;
+
+          break;
+        }
       }
     }
-  });
+  }
+
+  Ok(())
 }
 
 async fn handle_websocket_message(
