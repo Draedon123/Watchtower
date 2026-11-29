@@ -355,6 +355,9 @@ fn get_routes(
       let result = server_handle.handle_http_request(machine.clone(), &request.http_request, connection).await;
 
       match result {
+        Ok(Some(Err(error))) => {
+          eprintln!("{error}");
+        },
         Ok(_) => {
           let machine_handle = server_handle.get_event_receiver(machine.clone()).await;
           let machine = machine.clone();
@@ -375,9 +378,6 @@ fn get_routes(
                               println!("HTTP Server closing WebSocket connection");
                               break;
                             }
-                            EventType::Text(message) => {
-                              println!("HTTP Server received message from {machine}: {message}");
-                            }
                             EventType::Pong(_) => {
                               missed_pongs = 0;
                             }
@@ -390,7 +390,7 @@ fn get_routes(
                       }
                     },
 
-                    _ = sleep(Duration::from_secs(2)) => {
+                    _ = sleep(Duration::from_secs(1)) => {
                       server_handle.send_ping(machine.clone(), None).await;
 
                       missed_pongs += 1;

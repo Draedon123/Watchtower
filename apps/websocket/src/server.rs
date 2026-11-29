@@ -1,7 +1,4 @@
-use std::{
-  collections::{HashMap, hash_map::Entry},
-  mem::DropGuard,
-};
+use std::collections::{HashMap, hash_map::Entry};
 
 use tokio::{
   net::TcpStream,
@@ -125,13 +122,18 @@ impl Server {
           .await
       }
       WsMessageType::Close(client_id, payload) => {
-        self
+        let result = self
           .send_command_to_client(
-            client_id,
+            client_id.clone(),
             CommandType::Close(payload),
             message.reply_tx,
           )
-          .await
+          .await;
+
+        self.private_client_handles.remove(&client_id);
+        self.public_client_handles.remove(&client_id);
+
+        result
       }
     };
 

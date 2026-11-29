@@ -51,7 +51,6 @@ impl WsServerHandle {
               .await
               .is_err()
             {
-              // TODO: use Err
               return Ok(Some(WsReply::Err(WsError::ChannelCommunicationFail)));
             };
 
