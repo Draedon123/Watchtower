@@ -163,17 +163,35 @@ async function getAllStatisticsByKey(
   return data;
 }
 
+type DirectoryEntry = {
+  type: "dir" | "file";
+  dirName: string;
+  name: string;
+};
+
 async function listDirectory(
   machine: string,
   directory: string
-): Promise<string[]> {
+): Promise<DirectoryEntry[]> {
   const response = await post(`machine/${machine}/fs`, directory);
   const lines = response.split("\n");
 
   if (lines[0] === "Error") {
     throw lines.slice(1).join("\n");
   } else {
-    return lines.slice(1);
+    const entries: DirectoryEntry[] = [];
+
+    for (let i = 0; i < (lines.length - 1) / 3; i++) {
+      const entryType = lines[i * 3 + 1] as DirectoryEntry["type"];
+      const entryDirName = lines[i * 3 + 2];
+      const entryName = lines[i * 3 + 3];
+
+      entries.push({ type: entryType, dirName: entryDirName, name: entryName });
+    }
+
+    return entries.sort((a, b) =>
+      a.name.localeCompare(b.name, "en", { numeric: true })
+    );
   }
 }
 
@@ -184,4 +202,5 @@ export {
   getAllStatisticsByKey,
   connectionStatus,
   listDirectory,
+  type DirectoryEntry,
 };

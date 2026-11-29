@@ -196,24 +196,34 @@ async fn handle_list_directory(
 ) -> bool {
   match fs::canonicalize(Path::new(directory)) {
     Ok(path) => {
-      if !file_root.ends_with(&path) {
+      if !(path.starts_with(file_root)) {
         let _ = handle
           .send_text(String::from("Error\nPermission denied"))
           .await;
-        false
+        true
       } else {
         if !path.exists() {
           let _ = handle
             .send_text(String::from("Error\nFile does not exist"))
             .await;
-          false
+          true
         } else {
           match fs::read_dir(path) {
             Ok(iter) => {
               let concatenated = iter
                 .filter_map(|entry| {
                   entry.ok().and_then(|entry| {
-                    Some(format!("{}", entry.path().file_name()?.display()))
+                    let path = entry.path();
+                    Some(format!(
+                      "{}\n{}\n{}",
+                      if path.is_dir() { "dir" } else { "file" },
+                      path
+                        .trim_prefix(file_root)
+                        .parent()
+                        .map(|parent| parent.display())
+                        .unwrap_or(Path::new("./").display()),
+                      path.file_name()?.display(),
+                    ))
                   })
                 })
                 .collect::<Vec<_>>()
@@ -223,10 +233,7 @@ async fn handle_list_directory(
 
               handle.send_text(message).await.is_ok()
             }
-            Err(error) => {
-              let _ = handle.send_text(error.to_string()).await;
-              false
-            }
+            Err(error) => handle.send_text(error.to_string()).await.is_ok(),
           }
         }
       }
