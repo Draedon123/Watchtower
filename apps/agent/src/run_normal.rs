@@ -100,7 +100,11 @@ async fn listen_on_websocket(config: &Config, hostname: &str) {
                   handle_websocket_message(message, &websocket_handle).await
                 }
                 EventType::Ping(_) => {
-                  println!("received ping");
+                  true
+                },
+                EventType::Pong(_) => {
+                  missed_pongs = 0;
+
                   true
                 }
                 _ => true,
