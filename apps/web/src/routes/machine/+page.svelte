@@ -36,6 +36,7 @@
     untrack(() => {
       data = null;
       hasLoadedData = false;
+      current_directory = "/";
     });
   });
 
