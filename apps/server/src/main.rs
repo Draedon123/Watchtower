@@ -351,7 +351,7 @@ fn get_routes(
         return RouteResult::Respond(connection);
       };
 
-      let machine = request.slugs.get("machine").expect("[machine] slug is present in route path");
+      let machine= request.slugs.get("machine").expect("[machine] slug is present in route path").clone();
       let result = server_handle.handle_http_request(machine.clone(), &request.http_request, connection).await;
 
       match result {
@@ -390,13 +390,17 @@ fn get_routes(
                     },
 
                     _ = sleep(Duration::from_secs(1)) => {
-                      server_handle.send_ping(machine.clone(), None).await;
+                      if let Err(error) = server_handle.send_ping(machine.clone(), None).await {
+                        eprintln!("Failed to send ping: {error}");
+                      };
 
                       missed_pongs += 1;
 
                       if missed_pongs >= 3 {
                         eprintln!("Missed 3 pongs. Closing");
-                        server_handle.close(machine.clone(), Some((WsStatusCode::Normal, Some(String::from("Found no response for three consecutive pings"))))).await;
+                        if let Err(error) = server_handle.close(machine.clone(), Some((WsStatusCode::Normal, Some(String::from("Found no response for three consecutive pings"))))).await {
+                          eprintln!("Failed to close connection \"{machine}\": {error}");
+                        };
                         return;
                       }
                     }

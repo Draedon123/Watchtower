@@ -1,6 +1,7 @@
 use std::{fs, path::Path, time::Duration};
 
 use http::header::Headers;
+use misc::uri::Uri;
 use tokio::time::sleep;
 use websocket::{
   client_handle::ClientHandle, server_client::EventType,
@@ -9,23 +10,31 @@ use websocket::{
 
 use crate::config::Config;
 
-pub async fn listen_on_websocket(
+pub async fn initiate_websocket_connection(
   config: &Config,
   hostname: &str,
 ) -> Result<(), String> {
-  let (mut websocket_handle, mut receiver) = ClientHandle::new(
-    misc::uri::Uri::new(&format!(
-      "ws://{}/machine/{hostname}/websocket",
-      config.watchtower_uri.authority
-    ))
-    .unwrap(),
+  let uri = match Uri::new(&format!(
+    "ws://{}/machine/{hostname}/websocket",
+    config.watchtower_uri.authority
+  )) {
+    Ok(uri) => uri,
+    Err(error) => return Err(error.to_string()),
+  };
+
+  let (mut websocket_handle, mut receiver) = match ClientHandle::new(
+    uri,
     hostname.to_owned(),
     Some(Headers::from(vec![(
       "Authorization",
       &config.password as &str,
     )])),
   )
-  .await?;
+  .await
+  {
+    Ok(result) => result,
+    Err(error) => return Err(error),
+  };
 
   println!("WebSocket connected");
 
@@ -36,37 +45,46 @@ pub async fn listen_on_websocket(
       message = receiver.recv() => {
         match message {
           Some(event) => {
-            let ok = match event.event {
+            let result = match event.event {
               EventType::Text(message) => {
-                handle_websocket_message(config, message, &mut websocket_handle).await
+                handle_websocket_message(config, message, &mut websocket_handle).await.map(|_| ())
               }
               EventType::Pong(_) => {
                 missed_pongs = 0;
 
-                true
+                Ok(())
               }
-              _ => true,
+              _ => Ok(()),
             };
 
-            if !ok {
+            if let Err(error) = result {
+              eprintln!("{}", error);
+
               break;
             }
           },
           None => {
-            websocket_handle.close(None).await;
+            if let Err(error) = websocket_handle.close(None).await {
+              eprintln!("Failed to close connection: {}", error);
+            };
+
             break;
           }
         }
       },
 
       _ = sleep(Duration::from_secs(2)) => {
-        websocket_handle.ping(None).await;
+        if let Err(error) = websocket_handle.ping(None).await {
+          eprintln!("Failed to send ping: {error}");
+        };
 
         missed_pongs += 1;
 
         if missed_pongs >= 3 {
           eprintln!("Missed 3 pongs. Closing");
-          websocket_handle.close(Some((WsStatusCode::Normal, Some(String::from("Found no response for three consecutive pings"))))).await;
+          if let Err(error) = websocket_handle.close(Some((WsStatusCode::Normal, Some(String::from("Found no response for three consecutive pings"))))).await {
+            eprintln!("Failed to close connection: {error}");
+          };
 
           break;
         }
@@ -81,7 +99,7 @@ async fn handle_websocket_message(
   config: &Config,
   message: String,
   handle: &mut ClientHandle,
-) -> bool {
+) -> Result<String, String> {
   let mut lines = message.lines();
   let first_line = lines.next();
 
@@ -94,17 +112,11 @@ async fn handle_websocket_message(
         None => handle
           .send_text(String::from("Error\nMissing directory parameter"))
           .await
-          .is_ok(),
+          .map_err(|error| error.to_string()),
       },
-      _ => {
-        eprintln!("Received unknown message type \"{message_type}\"");
-        false
-      }
+      _ => Err(format!("Received unknown message type \"{message_type}\"")),
     },
-    None => {
-      eprintln!("Empty request");
-      false
-    }
+    None => Err(String::from("Empty request")),
   }
 }
 
@@ -112,20 +124,20 @@ async fn handle_list_directory(
   file_root: &Path,
   directory: &str,
   handle: &mut ClientHandle,
-) -> bool {
+) -> Result<String, String> {
   match fs::canonicalize(file_root.join(Path::new(&format!("./{directory}")))) {
     Ok(path) => {
       if !(path.starts_with(file_root)) {
-        let _ = handle
+        handle
           .send_text(String::from("Error\nPermission denied"))
-          .await;
-        true
+          .await
+          .map_err(|error| error.to_string())
       } else {
         if !path.exists() {
-          let _ = handle
+          handle
             .send_text(String::from("Error\nFile does not exist"))
-            .await;
-          true
+            .await
+            .map_err(|error| error.to_string())
         } else {
           match fs::read_dir(path) {
             Ok(iter) => {
@@ -150,9 +162,15 @@ async fn handle_list_directory(
 
               let message = format!("Ok\n{concatenated}");
 
-              handle.send_text(message).await.is_ok()
+              handle
+                .send_text(message)
+                .await
+                .map_err(|error| error.to_string())
             }
-            Err(error) => handle.send_text(error.to_string()).await.is_ok(),
+            Err(error) => handle
+              .send_text(error.to_string())
+              .await
+              .map_err(|error| error.to_string()),
           }
         }
       }
@@ -160,6 +178,6 @@ async fn handle_list_directory(
     Err(error) => handle
       .send_text(format!("Error\nCould not resolve path: {error}"))
       .await
-      .is_ok(),
+      .map_err(|error| error.to_string()),
   }
 }

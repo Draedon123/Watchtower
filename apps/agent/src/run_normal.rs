@@ -10,7 +10,7 @@ use crate::{
   config::Config,
   system::{cpu_usage::CpuUsage, memory::Memory, register::loop_register},
   watchtower_bridge::{Bridge, send_to_watchtower},
-  websocket::listen_on_websocket,
+  websocket::initiate_websocket_connection,
 };
 
 pub async fn run_normal(config: &Config, hostname: String) {
@@ -33,7 +33,12 @@ pub async fn run_normal(config: &Config, hostname: String) {
   let hostname_1 = hostname.clone();
   joinset.spawn(async move {
     loop {
-      listen_on_websocket(&config_1, &hostname_1).await;
+      if let Err(error) =
+        initiate_websocket_connection(&config_1, &hostname_1).await
+      {
+        eprintln!("{error}");
+      };
+
       sleep(Duration::from_secs(1)).await;
       eprintln!("WebSocket disconnected. Attempting reconnection");
     }

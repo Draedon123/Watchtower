@@ -9,7 +9,7 @@ use crate::{
   config::Config,
   system::{hostname::get_hostname, memory::Memory, register::loop_register},
   watchtower_bridge::{Bridge, send_to_watchtower},
-  websocket::listen_on_websocket,
+  websocket::initiate_websocket_connection,
 };
 
 pub trait Updatable {
@@ -201,9 +201,9 @@ impl Instance {
           instance.register().await;
           instances.push(instance);
 
-          tokio::spawn(
-            async move { listen_on_websocket(&config, &hostname).await },
-          );
+          tokio::spawn(async move {
+            initiate_websocket_connection(&config, &hostname).await
+          });
         }
         Err(error) => eprintln!("Failed to spawn test instance {id}: {error}"),
       }
