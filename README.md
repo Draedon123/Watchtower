@@ -53,3 +53,5 @@ Note: the agent only runs on Linux devices
 This project is licensed under the [MIT License](https://mit-license.org).
 
 The JetBrains Mono font files (both the [regular](apps/web/static/fonts/JetBrainsMono[wght].ttf) and [italic](apps/web/static/fonts/JetBrainsMono-Italic[wght].ttf) variant) are licensed under the [SIL Open Font License 1.1](https://github.com/JetBrains/JetBrainsMono/blob/master/OFL.txt).
+
+The [webpage favicons](apps/web/static/favicon) are licensed under the [Apache License Version 2.0](https://github.com/homarr-labs/dashboard-icons/blob/main/LICENSE). Originally as `.svg` files, they were converted into `.ico` and `.png` files.
