@@ -98,7 +98,7 @@ impl Server {
         self
           .send_command_to_client(
             client_id,
-            CommandType::SendText(payload),
+            CommandType::SendText(payload, None),
             message.reply_tx,
           )
           .await
@@ -107,7 +107,7 @@ impl Server {
         self
           .send_command_to_client(
             client_id,
-            CommandType::SendBinary(payload),
+            CommandType::SendBinary(payload, None),
             message.reply_tx,
           )
           .await

@@ -4,6 +4,7 @@ use http::{
   http_status_codes::HttpStatusCode, request::Request, response::Response,
 };
 use misc::uri::Uri;
+use rand::Rng;
 use tokio::{
   net::TcpStream,
   sync::{mpsc, oneshot},
@@ -18,6 +19,7 @@ use crate::{
 
 pub struct ClientHandle {
   command_tx: mpsc::Sender<Command>,
+  rng: rand::rngs::SmallRng,
 }
 
 impl ClientHandle {
@@ -66,7 +68,8 @@ impl ClientHandle {
     match response {
       Ok(response) => {
         if Self::validate_response(&response, &extensions, &protocols, &key) {
-          let handle = Self { command_tx };
+          let rng: rand::rngs::SmallRng = rand::make_rng();
+          let handle = Self { command_tx, rng };
 
           let mut client = ServerClient::new(
             connection.into_stream(),
@@ -86,8 +89,14 @@ impl ClientHandle {
     }
   }
 
-  pub async fn send_text(&self, text: String) -> WsReply {
-    let command = CommandType::SendText(text);
+  pub async fn send_text(&mut self, text: String) -> WsReply {
+    let command = CommandType::SendText(text, Some(self.get_mask()));
+
+    self.send_command(command).await
+  }
+
+  pub async fn send_binary(&mut self, payload: Vec<u8>) -> WsReply {
+    let command = CommandType::SendBinary(payload, Some(self.get_mask()));
 
     self.send_command(command).await
   }
@@ -119,6 +128,11 @@ impl ClientHandle {
     } else {
       Err(WsError::ChannelCommunicationFail)
     }
+  }
+
+  fn get_mask(&mut self) -> u32 {
+    // TODO: use csprng
+    self.rng.next_u32()
   }
 
   // TODO: return Result

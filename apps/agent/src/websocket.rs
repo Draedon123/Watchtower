@@ -13,7 +13,7 @@ pub async fn listen_on_websocket(
   config: &Config,
   hostname: &str,
 ) -> Result<(), String> {
-  let (websocket_handle, mut receiver) = ClientHandle::new(
+  let (mut websocket_handle, mut receiver) = ClientHandle::new(
     misc::uri::Uri::new(&format!(
       "ws://{}/machine/{hostname}/websocket",
       config.watchtower_uri.authority
@@ -38,7 +38,7 @@ pub async fn listen_on_websocket(
           Some(event) => {
             let ok = match event.event {
               EventType::Text(message) => {
-                handle_websocket_message(config, message, &websocket_handle).await
+                handle_websocket_message(config, message, &mut websocket_handle).await
               }
               EventType::Pong(_) => {
                 missed_pongs = 0;
@@ -80,7 +80,7 @@ pub async fn listen_on_websocket(
 async fn handle_websocket_message(
   config: &Config,
   message: String,
-  handle: &ClientHandle,
+  handle: &mut ClientHandle,
 ) -> bool {
   let mut lines = message.lines();
   let first_line = lines.next();
@@ -111,7 +111,7 @@ async fn handle_websocket_message(
 async fn handle_list_directory(
   file_root: &Path,
   directory: &str,
-  handle: &ClientHandle,
+  handle: &mut ClientHandle,
 ) -> bool {
   match fs::canonicalize(file_root.join(Path::new(&format!("./{directory}")))) {
     Ok(path) => {

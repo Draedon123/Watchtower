@@ -70,13 +70,13 @@ impl ServerClient {
 
   async fn run_command(&mut self, command: Command) {
     let result = match command.command {
-      CommandType::SendText(message) => {
-        let frame = Frame::from_string(message, None);
+      CommandType::SendText(message, mask) => {
+        let frame = Frame::from_string(message, mask);
 
         self.write_frame_and_reply(frame, command.reply_tx).await
       }
-      CommandType::SendBinary(bytes) => {
-        let frame = Frame::from_bytes(bytes, None);
+      CommandType::SendBinary(bytes, mask) => {
+        let frame = Frame::from_bytes(bytes, mask);
 
         self.write_frame_and_reply(frame, command.reply_tx).await
       }
@@ -275,8 +275,8 @@ impl Command {
 
 #[derive(Debug)]
 pub enum CommandType {
-  SendText(String),
-  SendBinary(Vec<u8>),
+  SendText(String, Option<u32>),
+  SendBinary(Vec<u8>, Option<u32>),
   Close(Option<(WsStatusCode, Option<String>)>),
   Ping(Option<Vec<u8>>),
   Pong(Option<Vec<u8>>),
