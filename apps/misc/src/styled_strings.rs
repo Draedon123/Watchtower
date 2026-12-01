@@ -1,5 +1,29 @@
 use std::fmt::Display;
 
+#[macro_export]
+macro_rules! println_styled {
+  ($($methods: ident).+, $($arg:tt)*) => {
+      println!(
+          "{}",
+          format!($($arg)*)
+              .styled()
+              $(.$methods())+
+      )
+  };
+}
+
+#[macro_export]
+macro_rules! eprintln_styled {
+  ($($methods: ident).+, $($arg:tt)*) => {
+      eprintln!(
+          "{}",
+          format!($($arg)*)
+              .styled()
+              $(.$methods())+
+      )
+  };
+}
+
 #[derive(Debug)]
 pub struct StyledString {
   raw: String,
