@@ -1,5 +1,6 @@
 use std::env;
 
+use misc::{eprintln_styled, println_styled, styled_strings::IntoStyled};
 use watchtower_agent::{
   config::{Config, RunMode},
   help::display_help_message,
@@ -15,7 +16,7 @@ async fn main() {
   let hostname = match get_hostname() {
     Ok(hostname) => hostname,
     Err(error) => {
-      eprintln!("{error}");
+      eprintln_styled!(red_fg, "{error}");
       return;
     }
   };
@@ -25,7 +26,7 @@ async fn main() {
       run_normal(&config, hostname).await;
     }
     RunMode::Test(num_test_instances) => {
-      println!("Spawning {num_test_instances} test instances");
+      println_styled!(blue_fg, "Spawning {num_test_instances} test instances");
       Instance::spawn_instances(num_test_instances).await;
     }
     RunMode::Help => {

@@ -1,3 +1,4 @@
+use misc::{eprintln_styled, println_styled, styled_strings::IntoStyled};
 use std::{thread::sleep, time};
 
 use http::{
@@ -13,11 +14,11 @@ pub async fn loop_register(
   hostname: &str,
 ) {
   while let Err(error) = try_register(config, client, hostname).await {
-    eprintln!("Failed to register {hostname}: {error}");
+    eprintln_styled!(red_fg, "Failed to register {hostname}: {error}");
     sleep(time::Duration::from_millis(1000));
   }
 
-  println!("Successfully registered {hostname}");
+  println_styled!(green_fg, "Successfully registered {hostname}")
 }
 
 pub async fn try_register(

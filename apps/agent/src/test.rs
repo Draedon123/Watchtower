@@ -2,6 +2,7 @@ use std::{env, thread::sleep, time};
 
 use futures::future::join_all;
 use http::{client::Client, header::Headers};
+use misc::{eprintln_styled, println_styled, styled_strings::IntoStyled};
 use rand::{RngExt, rngs::SmallRng};
 use watchtower_server::data::DataEntry;
 
@@ -119,7 +120,8 @@ impl Instance {
     let hostname = format!("{hostname} {id}");
     // TODO: reduce code repetition
 
-    println!(
+    println_styled!(
+      blue_fg,
       "Instance {id} connecting to server on {}",
       config.watchtower_uri
     );
@@ -170,15 +172,16 @@ impl Instance {
     )
     .await
     {
-      eprintln!(
+      eprintln_styled!(
+        red_fg,
         "{} failed to send data to watchtower: {error}",
         self.hostname
       );
 
       match self.client.try_reconnect_once().await {
-        Ok(_) => println!("{} reconnected", self.hostname),
+        Ok(_) => println_styled!(green_fg, "{} reconnected", self.hostname),
         Err(error) => {
-          eprintln!("{} failed to reconnect: {error}", self.hostname)
+          eprintln_styled!(red_fg, "{}: {error}", self.hostname)
         }
       };
     };
@@ -205,7 +208,10 @@ impl Instance {
             initiate_websocket_connection(&config, &hostname).await
           });
         }
-        Err(error) => eprintln!("Failed to spawn test instance {id}: {error}"),
+        Err(error) => eprintln_styled!(
+          red_fg,
+          "Failed to spawn test instance {id}: {error}"
+        ),
       }
     }
 

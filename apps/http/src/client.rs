@@ -160,7 +160,7 @@ impl Display for ClientError {
       Self::Disconnected => write!(f, "Client is disconnected"),
       Self::RequestError(error) => write!(f, "Request failed: {error}"),
       Self::ResponseError(error) => {
-        write!(f, "Faied to send response: {error}")
+        write!(f, "Failed to send response: {error}")
       }
     }
   }

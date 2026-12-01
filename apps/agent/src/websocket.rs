@@ -1,7 +1,9 @@
 use std::{fs, path::Path, time::Duration};
 
 use http::header::Headers;
-use misc::uri::Uri;
+use misc::{
+  eprintln_styled, println_styled, styled_strings::IntoStyled, uri::Uri,
+};
 use tokio::time::sleep;
 use websocket::{
   client_handle::ClientHandle, server_client::EventType,
@@ -36,7 +38,7 @@ pub async fn initiate_websocket_connection(
     Err(error) => return Err(error),
   };
 
-  println!("WebSocket connected");
+  println_styled!(green_fg, "WebSocket connected");
 
   let mut missed_pongs = 0;
 
@@ -58,14 +60,14 @@ pub async fn initiate_websocket_connection(
             };
 
             if let Err(error) = result {
-              eprintln!("{}", error);
+              eprintln_styled!(red_fg, "{}", error);
 
               break;
             }
           },
           None => {
             if let Err(error) = websocket_handle.close(None).await {
-              eprintln!("Failed to close connection: {}", error);
+              eprintln_styled!(red_fg, "Failed to close connection: {}", error);
             };
 
             break;
@@ -75,15 +77,15 @@ pub async fn initiate_websocket_connection(
 
       _ = sleep(Duration::from_secs(2)) => {
         if let Err(error) = websocket_handle.ping(None).await {
-          eprintln!("Failed to send ping: {error}");
+          eprintln_styled!(red_fg, "Failed to send ping: {error}");
         };
 
         missed_pongs += 1;
 
         if missed_pongs >= 3 {
-          eprintln!("Missed 3 pongs. Closing");
+          eprintln_styled!(red_fg, "Missed 3 pongs. Closing");
           if let Err(error) = websocket_handle.close(Some((WsStatusCode::Normal, Some(String::from("Found no response for three consecutive pings"))))).await {
-            eprintln!("Failed to close connection: {error}");
+            eprintln_styled!(red_fg, "Failed to close connection: {error}");
           };
 
           break;

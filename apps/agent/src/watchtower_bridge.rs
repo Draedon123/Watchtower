@@ -3,6 +3,7 @@ use http::{
   client::{Client, ClientError},
   http_method::HttpMethod,
 };
+use misc::{eprintln_styled, styled_strings::IntoStyled};
 use watchtower_server::data::DataEntry;
 
 use crate::config::Config;
@@ -34,7 +35,7 @@ pub async fn send_to_watchtower<T: Bridge + ?Sized>(
       Ok((key, value)) => {
         serialised_data.push_str(&format!("{key}\n{}\n", value.serialise()));
       }
-      Err(error) => eprintln!("{error}"),
+      Err(error) => eprintln_styled!(red_fg, "{error}"),
     }
   }
 

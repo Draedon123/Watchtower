@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use http::{client::Client, header::Headers};
+use misc::{eprintln_styled, println_styled, styled_strings::IntoStyled};
 use tokio::{
   task::JoinSet,
   time::{self, sleep},
@@ -14,8 +15,12 @@ use crate::{
 };
 
 pub async fn run_normal(config: &Config, hostname: String) {
-  println!("File root is set to {:?}", config.file_root);
-  println!("Connecting to server on {}", config.watchtower_uri);
+  println_styled!(
+    blue_bg.fg_bright,
+    "File root is set to {:?}",
+    config.file_root
+  );
+  println_styled!(blue_fg, "Connecting to server on {}", config.watchtower_uri);
 
   let mut client = Client::new();
   let headers = Headers::from(vec![
@@ -36,11 +41,14 @@ pub async fn run_normal(config: &Config, hostname: String) {
       if let Err(error) =
         initiate_websocket_connection(&config_1, &hostname_1).await
       {
-        eprintln!("{error}");
+        eprintln_styled!(red_fg, "{error}");
       };
 
       sleep(Duration::from_secs(1)).await;
-      eprintln!("WebSocket disconnected. Attempting reconnection");
+      eprintln_styled!(
+        red_fg,
+        "WebSocket disconnected. Attempting reconnection"
+      );
     }
   });
 
@@ -77,12 +85,12 @@ async fn report_to_watchtower(
     if let Err(error) =
       send_to_watchtower(&mut statistics, client, config, hostname).await
     {
-      eprintln!("{error}");
-      println!("Attempting reconnection");
+      eprintln_styled!(red_fg, "{error}");
+      println_styled!(blue_fg, "Attempting reconnection");
 
       match client.try_reconnect_once().await {
-        Ok(_) => println!("Reconnected"),
-        Err(error) => eprintln!("Failed to reconnect: {error}"),
+        Ok(_) => println_styled!(green_fg, "Reconnected"),
+        Err(error) => eprintln_styled!(red_fg, "{error}"),
       };
     };
   }
