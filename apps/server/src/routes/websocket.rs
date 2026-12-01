@@ -17,7 +17,7 @@ pub fn initialise_websocket_connection(
   request: &ServerRequest,
   response: &mut Response,
   connection: HttpConnection,
-  server_password: Arc<String>,
+  server_password: String,
   ws_server_handle: Arc<WsServerHandle>,
 ) -> Pin<Box<impl Future<Output = RouteResult>>> {
   Box::pin(async move {

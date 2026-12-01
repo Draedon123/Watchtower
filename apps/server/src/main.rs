@@ -83,8 +83,7 @@ fn get_routes(
   handle: Arc<WsServerHandle>,
 ) -> Routes {
   let mut routes = Routes::new();
-
-  let password = Arc::new(config.password.clone());
+  let password = config.password.clone();
 
   routes.route("/", HttpMethod::Get, |_, response, connection| {
     root(response, connection)
@@ -119,7 +118,7 @@ fn get_routes(
     HttpMethod::Post,
     move |request, response, connection| {
       let data = data_writer.clone();
-      let server_password = Arc::clone(&server_password);
+      let server_password = server_password.clone();
 
       machine_register(request, response, connection, data, server_password)
     },

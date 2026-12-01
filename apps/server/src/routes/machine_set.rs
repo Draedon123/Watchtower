@@ -18,7 +18,7 @@ pub fn machine_set(
   response: &mut Response,
   connection: HttpConnection,
   data: Arc<RwLock<Data>>,
-  server_password: Arc<String>,
+  server_password: String,
 ) -> Pin<Box<impl Future<Output = RouteResult>>> {
   Box::pin(async move {
     if !respond_if_unauthenticated(request, response, &server_password) {

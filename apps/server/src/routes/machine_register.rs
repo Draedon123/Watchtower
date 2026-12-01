@@ -16,7 +16,7 @@ pub fn machine_register(
   response: &mut Response,
   connection: HttpConnection,
   data: Arc<RwLock<Data>>,
-  server_password: Arc<String>,
+  server_password: String,
 ) -> Pin<Box<impl Future<Output = RouteResult>>> {
   Box::pin(async move {
     {
