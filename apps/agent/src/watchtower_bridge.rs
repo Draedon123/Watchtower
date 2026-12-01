@@ -1,4 +1,8 @@
-use http::{body::Body, client::Client, http_method::HttpMethod};
+use http::{
+  body::Body,
+  client::{Client, ClientError},
+  http_method::HttpMethod,
+};
 use watchtower_server::data::DataEntry;
 
 use crate::config::Config;
@@ -12,7 +16,7 @@ pub async fn send_to_watchtower<T: Bridge + ?Sized>(
   http_client: &mut Client,
   config: &Config,
   hostname: &str,
-) -> Result<(), String> {
+) -> Result<(), ClientError> {
   let mut request = http_client
     .request(
       HttpMethod::Post,

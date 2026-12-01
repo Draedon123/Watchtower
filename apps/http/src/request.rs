@@ -1,7 +1,7 @@
-use crate::body::Body;
 use crate::header::Headers;
 use crate::http_method::HttpMethod;
-use crate::http_parser::parse_http_headers_and_content;
+use crate::http_parser::{HttpParseError, parse_http_headers_and_content};
+use crate::{body::Body, response::HttpReadError};
 
 use misc::uri::Uri;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt};
@@ -33,19 +33,26 @@ impl Request {
     )
   }
 
-  pub async fn read_from_buffer<R>(buffer: &mut R) -> Result<Self, String>
+  pub async fn read_from_buffer<R>(
+    buffer: &mut R,
+  ) -> Result<Self, HttpReadError>
   where
     R: AsyncBufRead + Unpin,
   {
     let mut start_line = String::new();
 
-    buffer
-      .read_line(&mut start_line)
-      .await
-      .map_err(|error| format!("Failed to read start line: {error}"))?;
+    buffer.read_line(&mut start_line).await.map_err(|error| {
+      match error.kind() {
+        std::io::ErrorKind::ConnectionReset => HttpReadError::ConnectionClosed,
+        _ => HttpReadError::BufferReadError(error),
+      }
+    })?;
 
-    let (headers, body) = parse_http_headers_and_content(buffer).await?;
-    let (method, path) = Self::parse_start_line(&start_line)?;
+    let (headers, body) = parse_http_headers_and_content(buffer)
+      .await
+      .map_err(HttpReadError::ParseError)?;
+    let (method, path) =
+      Self::parse_start_line(&start_line).map_err(HttpReadError::ParseError)?;
 
     let request = Self {
       method,
@@ -57,17 +64,17 @@ impl Request {
     Ok(request)
   }
 
-  fn parse_start_line(line: &str) -> Result<(HttpMethod, Uri), String> {
+  fn parse_start_line(line: &str) -> Result<(HttpMethod, Uri), HttpParseError> {
     let mut split = line.split(" ");
     let method = split
       .next()
-      .ok_or(format!("Malformed start line: \"{line}\""))
+      .ok_or(HttpParseError::MalformedStartLine)
       .map(HttpMethod::from)?;
     let path = split
       .next()
-      .ok_or(format!("Malformed start line: \"{line}\""))
+      .ok_or(HttpParseError::MalformedStartLine)
       .map(Uri::new)?
-      .map_err(|error| error.to_string())?;
+      .map_err(|_| HttpParseError::MalformedURI)?;
 
     Ok((method, path))
   }
@@ -86,11 +93,12 @@ mod tests {
   #[test]
   fn start_lines() {
     assert_eq!(
-      Request::parse_start_line("POST /users HTTP/1.1"),
-      Ok((
+      Request::parse_start_line("POST /users HTTP/1.1")
+        .expect("Start line is valid"),
+      (
         HttpMethod::Post,
         Uri::new("/users").expect("/users is a valid, relative URI")
-      ))
+      )
     );
   }
 }

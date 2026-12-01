@@ -1,6 +1,9 @@
 use std::{thread::sleep, time};
 
-use http::{client::Client, http_method::HttpMethod};
+use http::{
+  client::{Client, ClientError},
+  http_method::HttpMethod,
+};
 
 use crate::config::Config;
 
@@ -21,7 +24,7 @@ pub async fn try_register(
   config: &Config,
   client: &mut Client,
   hostname: &str,
-) -> Result<(), String> {
+) -> Result<(), ClientError> {
   let mut request = client
     .request(
       HttpMethod::Post,

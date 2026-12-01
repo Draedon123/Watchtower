@@ -1,15 +1,14 @@
 use crate::route::{RouteResult, Routes};
 use http::{
-  header::Headers, http_connection::HttpConnection, request::Request,
-  response::Response,
+  header::Headers,
+  http_connection::HttpConnection,
+  request::Request,
+  response::{HttpReadError, Response},
 };
 use misc::uri::Uri;
 use std::{collections::HashMap, pin::Pin, sync::Arc};
 
-use tokio::{
-  net::{TcpListener, TcpStream},
-  task::JoinSet,
-};
+use tokio::net::{TcpListener, TcpStream};
 
 pub struct ServerRequest {
   pub http_request: Request,
@@ -48,7 +47,6 @@ impl Server {
     let server_address = format!("127.0.0.1:{}", self.port);
 
     let listener = TcpListener::bind(&server_address).await?;
-    let mut connections = JoinSet::new();
 
     println!("Opened server on {server_address}",);
 
@@ -60,7 +58,7 @@ impl Server {
       let on_connection_close = self.on_connection_close.clone();
       let request_id = self.request_id;
 
-      connections.spawn(async move {
+      tokio::spawn(async move {
         Self::handle_connection(
           socket,
           routes,
@@ -103,14 +101,24 @@ impl Server {
     let mut http_connection = HttpConnection::new(stream);
 
     loop {
-      let http_request =
-        match Request::read_from_buffer(http_connection.get_reader()).await {
-          Ok(request) => request,
-          Err(error) => {
-            eprintln!("Failed to read incoming TcpStream: {error}");
-            break;
+      let http_request = match Request::read_from_buffer(
+        http_connection.get_reader(),
+      )
+      .await
+      {
+        Ok(request) => request,
+        Err(error) => {
+          if let HttpReadError::ConnectionClosed = error {
+            println!("Connection {request_id} closed");
+          } else {
+            eprintln!(
+              "Failed to read incoming TcpStream for request {request_id}: {error}",
+            );
           }
-        };
+
+          break;
+        }
+      };
 
       let mut request_slugs: HashMap<String, String> = HashMap::new();
       let request_method = http_request.method.clone();

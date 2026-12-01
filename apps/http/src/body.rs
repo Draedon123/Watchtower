@@ -16,40 +16,25 @@ pub enum Body {
 
 impl Body {
   /// Does not flush buffer
-  pub async fn write<W>(&mut self, stream: &mut W) -> Result<(), String>
+  pub async fn write<W>(&mut self, stream: &mut W) -> Result<(), std::io::Error>
   where
     W: AsyncWrite + Unpin,
   {
     match self {
-      Self::Text(content) => stream
-        .write_all(content.as_bytes())
-        .await
-        .map_err(|error| error.to_string()),
+      Self::Text(content) => stream.write_all(content.as_bytes()).await,
 
-      Self::Binary(content) => stream
-        .write_all(content)
-        .await
-        .map_err(|error| error.to_string()),
+      Self::Binary(content) => stream.write_all(content).await,
       Self::Chunked(content) => {
         while let Some(data) = content.next().await {
-          (async || -> std::io::Result<()> {
-            stream
-              .write_all(format!("{}\r\n", data.len()).as_bytes())
-              .await?;
+          stream
+            .write_all(format!("{}\r\n", data.len()).as_bytes())
+            .await?;
 
-            stream.write_all(&data).await?;
-            stream.write_all(b"\r\n").await?;
-
-            Ok(())
-          })()
-          .await
-          .map_err(|error| error.to_string())?;
+          stream.write_all(&data).await?;
+          stream.write_all(b"\r\n").await?;
         }
 
-        stream
-          .write_all(b"0\r\n\r\n")
-          .await
-          .map_err(|error| error.to_string())?;
+        stream.write_all(b"0\r\n\r\n").await?;
 
         Ok(())
       }

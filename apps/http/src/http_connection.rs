@@ -1,12 +1,17 @@
+use std::{error::Error, fmt::Display};
+
 use tokio::{
-  io::{AsyncBufRead, AsyncWrite, AsyncWriteExt, BufReader, BufWriter},
+  io::{AsyncWriteExt, BufReader, BufWriter},
   net::{
     TcpStream,
     tcp::{OwnedReadHalf, OwnedWriteHalf},
   },
 };
 
-use crate::{request::Request, response::Response};
+use crate::{
+  request::Request,
+  response::{HttpReadError, Response},
+};
 
 #[derive(Debug)]
 pub struct HttpConnection {
@@ -26,23 +31,54 @@ impl HttpConnection {
   pub async fn send_request(
     &mut self,
     request: &mut Request,
-  ) -> Result<Response, String> {
-    send_request(&mut self.reader, &mut self.writer, request).await
+  ) -> Result<Response, RequestError> {
+    self.send_request_rude(request).await?;
+    Response::read_from_buffer(&mut self.reader)
+      .await
+      .map_err(RequestError::ResponseReadError)
   }
 
   /// Does not wait for or read response
   pub async fn send_request_rude(
     &mut self,
     request: &mut Request,
-  ) -> Result<(), String> {
-    send_request_rude(&mut self.writer, request).await
+  ) -> Result<(), RequestError> {
+    request.body.set_headers(&mut request.headers);
+
+    self
+      .writer
+      .write_all(request.serialise_header().as_bytes())
+      .await
+      .map_err(RequestError::BufferError)?;
+    request
+      .body
+      .write(&mut self.writer)
+      .await
+      .map_err(RequestError::BufferError)?;
+    self
+      .writer
+      .flush()
+      .await
+      .map_err(RequestError::BufferError)?;
+
+    Ok(())
   }
 
   pub async fn send_response(
     &mut self,
     response: &mut Response,
-  ) -> Result<(), String> {
-    send_response(&mut self.writer, response).await
+  ) -> Result<(), std::io::Error> {
+    response.body.set_headers(&mut response.headers);
+
+    self
+      .writer
+      .write_all(response.serialise_header().as_bytes())
+      .await?;
+
+    response.body.write(&mut self.writer).await?;
+    self.writer.flush().await?;
+
+    Ok(())
   }
 
   pub fn into_stream(self) -> TcpStream {
@@ -64,72 +100,23 @@ impl HttpConnection {
   }
 }
 
-pub async fn send_request<R, W>(
-  reader: &mut R,
-  writer: &mut W,
-  request: &mut Request,
-) -> Result<Response, String>
-where
-  R: AsyncBufRead + Unpin,
-  W: AsyncWrite + Unpin,
-{
-  send_request_rude(writer, request).await?;
-  Response::read_from_buffer(reader).await
+#[derive(Debug)]
+pub enum RequestError {
+  BufferError(std::io::Error),
+  ResponseReadError(HttpReadError),
 }
 
-/// Does not wait for or read response
-pub async fn send_request_rude<W>(
-  writer: &mut W,
-  request: &mut Request,
-) -> Result<(), String>
-where
-  W: AsyncWrite + Unpin,
-{
-  request.body.set_headers(&mut request.headers);
+impl Error for RequestError {}
 
-  writer
-    .write_all(request.serialise_header().as_bytes())
-    .await
-    .map_err(|error| format!("Failed to write content to buffer: {error}"))?;
-
-  request
-    .body
-    .write(writer)
-    .await
-    .map_err(|error| format!("Failed to write content to buffer: {error}"))?;
-
-  writer
-    .flush()
-    .await
-    .map_err(|error| format!("Failed to flush buffer: {error}"))?;
-
-  Ok(())
-}
-
-pub async fn send_response<W>(
-  writer: &mut W,
-  response: &mut Response,
-) -> Result<(), String>
-where
-  W: AsyncWrite + Unpin,
-{
-  response.body.set_headers(&mut response.headers);
-
-  writer
-    .write_all(response.serialise_header().as_bytes())
-    .await
-    .map_err(|error| format!("Failed to write header to buffer: {error}"))?;
-
-  response
-    .body
-    .write(writer)
-    .await
-    .map_err(|error| format!("Failed to write body to buffer: {error}"))?;
-
-  writer
-    .flush()
-    .await
-    .map_err(|error| format!("Failed to flush buffer: {error}"))?;
-
-  Ok(())
+impl Display for RequestError {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    match self {
+      Self::BufferError(error) => {
+        write!(f, "Failed to write to buffer: {error}")
+      }
+      Self::ResponseReadError(error) => {
+        write!(f, "Failed to read response: {error}")
+      }
+    }
+  }
 }

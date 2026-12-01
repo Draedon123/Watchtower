@@ -1,11 +1,14 @@
-use std::time::Duration;
+use std::{error::Error, fmt::Display, time::Duration};
 
 use misc::uri::Uri;
 use tokio::{net::TcpStream, time::sleep};
 
 use crate::{
-  header::Headers, http_connection::HttpConnection, http_method::HttpMethod,
-  request::Request, response::Response,
+  header::Headers,
+  http_connection::{HttpConnection, RequestError},
+  http_method::HttpMethod,
+  request::Request,
+  response::Response,
 };
 
 pub struct Client {
@@ -31,7 +34,7 @@ impl Client {
     method: HttpMethod,
     uri: Uri,
     headers: Option<Headers>,
-  ) -> Result<Request, String> {
+  ) -> Result<Request, ClientError> {
     if uri.scheme != "http" {
       unimplemented!("Unrecognised scheme \"{}\"", uri.scheme);
     };
@@ -41,38 +44,42 @@ impl Client {
     if self.host != uri.get_host() || self.port != port {
       let stream = TcpStream::connect((uri.get_host(), port))
         .await
-        .map_err(|error| format!("TcpStream::connect failed: {error}"))?;
+        .map_err(ClientError::ConnectionError)?;
 
       self.host = uri.get_host().to_owned();
       self.port = port;
       self.connection = Some(HttpConnection::new(stream));
     };
 
-    match self.connection {
-      Some(_) => {
-        let mut request = Request::new();
-        request.method = method;
-        request.uri = uri;
-
-        request.headers = match headers {
-          Some(headers) => Headers::combine(&self.default_headers, &headers),
-          // TODO: don't clone headers every time
-          None => self.default_headers.clone(),
-        };
-
-        Ok(request)
-      }
-      None => Err(String::from("No connection made")),
+    if self.connection.is_none() {
+      return Err(ClientError::Disconnected);
     }
+
+    let mut request = Request::new();
+    request.method = method;
+    request.uri = uri;
+
+    request.headers = match headers {
+      Some(headers) => Headers::combine(&self.default_headers, &headers),
+      // TODO: don't clone headers every time
+      None => self.default_headers.clone(),
+    };
+
+    Ok(request)
   }
 
   pub async fn send_request(
     &mut self,
     request: &mut Request,
-  ) -> Result<Response, String> {
+  ) -> Result<Response, ClientError> {
     match self.connection.as_mut() {
-      Some(connection) => Ok(connection.send_request(request).await?),
-      None => Err(String::from("Could not send request: disconnected")),
+      Some(connection) => Ok(
+        connection
+          .send_request(request)
+          .await
+          .map_err(ClientError::RequestError)?,
+      ),
+      None => Err(ClientError::Disconnected),
     }
   }
 
@@ -80,20 +87,30 @@ impl Client {
   pub async fn send_request_rude(
     &mut self,
     request: &mut Request,
-  ) -> Result<(), String> {
+  ) -> Result<(), ClientError> {
     match self.connection.as_mut() {
-      Some(connection) => Ok(connection.send_request_rude(request).await?),
-      None => Err(String::from("Could not send request: disconnected")),
+      Some(connection) => Ok(
+        connection
+          .send_request_rude(request)
+          .await
+          .map_err(ClientError::RequestError)?,
+      ),
+      None => Err(ClientError::Disconnected),
     }
   }
 
   pub async fn send_response(
     &mut self,
     response: &mut Response,
-  ) -> Result<(), String> {
+  ) -> Result<(), ClientError> {
     match self.connection.as_mut() {
-      Some(connection) => Ok(connection.send_response(response).await?),
-      None => Err(String::from("Could not send request: disconnected")),
+      Some(connection) => Ok(
+        connection
+          .send_response(response)
+          .await
+          .map_err(ClientError::ResponseError)?,
+      ),
+      None => Err(ClientError::Disconnected),
     }
   }
 
@@ -110,8 +127,10 @@ impl Client {
     }
   }
 
-  pub async fn try_reconnect_once(&mut self) -> Result<(), std::io::Error> {
-    let stream = TcpStream::connect((&self.host[..], self.port)).await?;
+  pub async fn try_reconnect_once(&mut self) -> Result<(), ClientError> {
+    let stream = TcpStream::connect((&self.host[..], self.port))
+      .await
+      .map_err(ClientError::ConnectionError)?;
     self.connection = Some(HttpConnection::new(stream));
 
     Ok(())
@@ -121,5 +140,28 @@ impl Client {
 impl Default for Client {
   fn default() -> Self {
     Self::new()
+  }
+}
+
+#[derive(Debug)]
+pub enum ClientError {
+  ConnectionError(std::io::Error),
+  Disconnected,
+  RequestError(RequestError),
+  ResponseError(std::io::Error),
+}
+
+impl Error for ClientError {}
+
+impl Display for ClientError {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    match self {
+      Self::ConnectionError(error) => write!(f, "Failed to connect: {error}"),
+      Self::Disconnected => write!(f, "Client is disconnected"),
+      Self::RequestError(error) => write!(f, "Request failed: {error}"),
+      Self::ResponseError(error) => {
+        write!(f, "Faied to send response: {error}")
+      }
+    }
   }
 }
