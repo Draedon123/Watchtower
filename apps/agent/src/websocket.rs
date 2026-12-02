@@ -38,7 +38,7 @@ pub async fn initiate_websocket_connection(
     Err(error) => return Err(error),
   };
 
-  println_styled!(green_fg, "WebSocket connected");
+  println_styled!(green_fg, "WebSocket connected for {hostname}");
 
   let mut missed_pongs = 0;
 
