@@ -10,10 +10,11 @@
     getAllStatisticsByKey,
   } from "#lib/request.svelte.ts";
   import { onDestroy, onMount } from "svelte";
+  import PieChart from "#lib/components/graphs/PieChart.svelte";
 
   let redirect = $derived(page.url.searchParams.get("redirect"));
   let averageCpuUsage: number = $state(0);
-  let physicalMemory: MemoryData[] = $state([]);
+  let physicalMemory: (MemoryData & { machineName: string })[] = $state([]);
   let swapMemory: MemoryData[] = $state([]);
 
   let totalPhysicalUsed_gib: number = $derived(
@@ -98,6 +99,7 @@
         return {
           available_kib: memory.data.value[0],
           total_kib: memory.data.value[1],
+          machineName: memory.machine,
         };
       });
 
@@ -162,12 +164,26 @@
     )}/{totalSwap_gib.toFixed(2)}GiB ({swapUsedPercent.toFixed(2)}%)
   </p>
 
-  <small>Pie charts soon:tm:</small>
+  <div class="pie-container">
+    <PieChart
+      sectors={physicalMemory.map((memory) => ({
+        weight: memory.total_kib - memory.available_kib,
+        label: memory.machineName,
+      }))}
+      title={{ message: "Physical Memory Usage" }}
+    />
+  </div>
 {/if}
 
 <style lang="scss">
   h1 {
     text-align: center;
     margin-bottom: 0;
+  }
+
+  .pie-container {
+    max-height: 50vh;
+    aspect-ratio: 1;
+    border: 1px solid white;
   }
 </style>
