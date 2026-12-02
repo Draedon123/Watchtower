@@ -1,8 +1,5 @@
 <script lang="ts">
-  type Text = Partial<{
-    size_px: number;
-    colour: string;
-  }> & { message: string };
+  import Text, { type TextStyle } from "./Text.svelte";
 
   type Props = {
     data: { x: number[]; y: number[] };
@@ -14,9 +11,9 @@
     lineColour?: string;
     markerRadius?: number;
     lineWidth?: number;
-    title?: Text;
-    xLabel?: Text;
-    yLabel?: Text;
+    title?: TextStyle;
+    xLabel?: TextStyle;
+    yLabel?: TextStyle;
     yTickFormat?: (value: number) => string;
   };
 
@@ -129,33 +126,24 @@
   bind:clientHeight={svgHeight_px}
 >
   {#if title !== undefined}
-    <text
-      class="title"
-      style="font-size: {titleHeight_px}; stroke: {title.colour ??
-        '#fff'}; fill: {title.colour ?? '#fff'}"
-      x={svgWidth_px / 2}
-      y={titleHeightEffective_px / 2}>{title.message}</text
-    >
+    <Text {...title} x={svgWidth_px / 2} y={titleHeightEffective_px / 2} />
   {/if}
 
   {#if xLabel !== undefined}
-    <text
-      class="x-label"
-      style="font-size: {xLabelHeight_px}; stroke: {xLabel.colour ??
-        '#fff'}; fill: {xLabel.colour ?? '#fff'}"
+    <Text
+      {...xLabel}
       x={svgWidth_px / 2}
-      y={svgHeight_px - xLabelHeightEffective_px / 2}>{xLabel.message}</text
-    >
+      y={svgHeight_px - xLabelHeightEffective_px / 2}
+    />
   {/if}
 
   {#if yLabel !== undefined}
-    <text
-      class="y-label"
-      style="font-size: {yLabelHeight_px}; stroke: {yLabel.colour ??
-        '#fff'}; fill: {yLabel.colour ?? '#fff'}"
+    <Text
+      rotation_deg={-90}
+      {...yLabel}
       x={yLabelHeightEffective_px / 2}
-      y={svgHeight_px / 2}>{yLabel.message}</text
-    >
+      y={svgHeight_px / 2}
+    />
   {/if}
 
   {#each yAxisGrid as y (y)}
@@ -212,18 +200,5 @@
 
   .grid {
     stroke: #8888;
-  }
-
-  .title,
-  .x-label,
-  .y-label {
-    text-anchor: middle;
-    alignment-baseline: middle;
-  }
-
-  .y-label {
-    transform-origin: center;
-    transform-box: fill-box;
-    transform: rotate(-90deg);
   }
 </style>
