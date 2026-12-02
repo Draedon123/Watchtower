@@ -34,8 +34,9 @@
       const dTheta_rad = 2 * Math.PI * (sector.weight / totalWeight);
       angle_rad += dTheta_rad;
 
-      const x2 = Math.cos(angle_rad);
-      const y2 = Math.sin(angle_rad);
+      // overlapping helps hide floating point errors
+      const x2 = Math.cos(angle_rad + 0.001);
+      const y2 = Math.sin(angle_rad + 0.001);
 
       return {
         label: sector.label,
