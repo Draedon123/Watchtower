@@ -167,7 +167,7 @@
   <div class="pie-container">
     <PieChart
       sectors={physicalMemory.map((memory) => ({
-        weight: memory.total_kib - memory.available_kib,
+        weight: memory.available_kib / memory.total_kib,
         label: memory.machineName,
       }))}
       title={{ message: "Physical Memory Usage" }}

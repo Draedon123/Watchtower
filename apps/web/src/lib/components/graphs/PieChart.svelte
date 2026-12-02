@@ -25,29 +25,31 @@
       0
     );
 
-    let angle_rad = 0;
+    let angle_rad = -Math.PI / 2;
 
-    const sectors = raw_sectors.map((sector) => {
-      const x1 = Math.cos(angle_rad);
-      const y1 = Math.sin(angle_rad);
+    const sectors = raw_sectors
+      .sort((a, b) => b.weight - a.weight)
+      .map((sector) => {
+        const x1 = Math.cos(angle_rad);
+        const y1 = Math.sin(angle_rad);
 
-      const dTheta_rad = 2 * Math.PI * (sector.weight / totalWeight);
-      angle_rad += dTheta_rad;
+        const dTheta_rad = 2 * Math.PI * (sector.weight / totalWeight);
+        angle_rad += dTheta_rad;
 
-      // overlapping helps hide floating point errors
-      const x2 = Math.cos(angle_rad + 0.001);
-      const y2 = Math.sin(angle_rad + 0.001);
+        // overlapping helps hide floating point errors
+        const x2 = Math.cos(angle_rad + 0.001);
+        const y2 = Math.sin(angle_rad + 0.001);
 
-      return {
-        label: sector.label,
-        colour: sector.colour,
-        x1,
-        y1,
-        x2,
-        y2,
-        theta: dTheta_rad,
-      };
-    });
+        return {
+          label: sector.label,
+          colour: sector.colour,
+          x1,
+          y1,
+          x2,
+          y2,
+          dTheta_rad,
+        };
+      });
 
     return sectors;
   });
@@ -84,7 +86,7 @@
       {@const y2 = sector.y2 * radius}
       {@const fill =
         sector.colour ?? `hsl(${(i * 360) / sectors.length}, 75%, 50%)`}
-      {@const largeArc = Number(sector.theta > Math.PI)}
+      {@const largeArc = Number(sector.dTheta_rad > Math.PI)}
       <path
         d="M0 0 {x1} {y1} A{radius} {radius} 0 {largeArc} 1 {x2} {y2}"
         {fill}
@@ -99,5 +101,11 @@
   svg {
     width: 100%;
     height: 100%;
+  }
+
+  g:hover {
+    path:not(:hover) {
+      filter: brightness(0.5);
+    }
   }
 </style>
