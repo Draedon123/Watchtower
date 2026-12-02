@@ -9,6 +9,8 @@
 </script>
 
 <script lang="ts">
+  import { untrack } from "svelte";
+
   import type { TextStyle } from "./Text.svelte";
   import Text from "./Text.svelte";
 
@@ -19,6 +21,29 @@
 
   let { sectors: raw_sectors, title }: Props = $props();
 
+  let hues: Record<string, number> = $state({});
+
+  $effect(() => {
+    raw_sectors.forEach((sector, i) => {
+      untrack(() => {
+        if (sector.label in hues) {
+          return;
+        }
+
+        let hue: number;
+
+        do {
+          // https://martin.ankerl.com/2009/12/09/how-to-create-random-colors-programmatically/
+          const goldenRatioReciprocal = (Math.sqrt(5) - 1) / 2;
+          const random = (Math.random() + goldenRatioReciprocal) % 1;
+          hue = random * 360;
+        } while (i > 0 && Math.abs(hues[raw_sectors[i - 1].label] - hue) <= 30);
+
+        hues[sector.label] = hue;
+      });
+    });
+  });
+
   let sectors = $derived.by(() => {
     const totalWeight = raw_sectors.reduce(
       (total, current) => total + current.weight,
@@ -28,7 +53,7 @@
     let angle_rad = -Math.PI / 2;
 
     const sectors = raw_sectors
-      .sort((a, b) => b.weight - a.weight)
+      .sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true }))
       .map((sector) => {
         const x1 = Math.cos(angle_rad);
         const y1 = Math.sin(angle_rad);
@@ -78,14 +103,13 @@
   {/if}
 
   <g transform="translate({pieX_px}, {pieY_px})">
-    {#each sectors as sector, i (sector.label)}
+    {#each sectors as sector (sector.label)}
       {@const radius = 150}
       {@const x1 = sector.x1 * radius}
       {@const y1 = sector.y1 * radius}
       {@const x2 = sector.x2 * radius}
       {@const y2 = sector.y2 * radius}
-      {@const fill =
-        sector.colour ?? `hsl(${(i * 360) / sectors.length}, 75%, 50%)`}
+      {@const fill = sector.colour ?? `oklch(75% 80% ${hues[sector.label]})`}
       {@const largeArc = Number(sector.dTheta_rad > Math.PI)}
       <path
         d="M0 0 {x1} {y1} A{radius} {radius} 0 {largeArc} 1 {x2} {y2}"
