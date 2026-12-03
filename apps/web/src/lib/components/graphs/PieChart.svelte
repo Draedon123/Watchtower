@@ -103,21 +103,37 @@
   {/if}
 
   <g transform="translate({pieX_px}, {pieY_px})">
-    {#each sectors as sector (sector.label)}
+    {#if sectors.length === 1}
       {@const radius = 150}
-      {@const x1 = sector.x1 * radius}
-      {@const y1 = sector.y1 * radius}
-      {@const x2 = sector.x2 * radius}
-      {@const y2 = sector.y2 * radius}
-      {@const fill = sector.colour ?? `oklch(75% 80% ${hues[sector.label]})`}
-      {@const largeArc = Number(sector.dTheta_rad > Math.PI)}
-      <path
-        d="M0 0 {x1} {y1} A{radius} {radius} 0 {largeArc} 1 {x2} {y2}"
-        {fill}
+      {@const sector = sectors[0]}
+
+      <circle
+        cx={0}
+        cy={0}
+        r={radius}
+        fill={sector.colour ?? `oklch(75% 80% ${hues[sector.label]})`}
       >
         <title>{sector.label}</title>
-      </path>
-    {/each}
+      </circle>
+    {:else}
+      {@const radius = 150}
+      {#each sectors as sector (sector.label)}
+        {@const x1 = sector.x1 * radius}
+        {@const y1 = sector.y1 * radius}
+        {@const x2 = sector.x2 * radius}
+        {@const y2 = sector.y2 * radius}
+        {@const fill = sector.colour ?? `oklch(75% 80% ${hues[sector.label]})`}
+        {@const largeArc = Number(
+          sector.dTheta_rad > Math.PI && sector.dTheta_rad < 2 * Math.PI
+        )}
+        <path
+          d="M0 0 {x1} {y1} A{radius} {radius} 0 {largeArc} 1 {x2} {y2}"
+          {fill}
+        >
+          <title>{sector.label}</title>
+        </path>
+      {/each}
+    {/if}
   </g>
 </svg>
 
