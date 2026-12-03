@@ -25,6 +25,8 @@
   let hues: Record<string, number> = $state({});
 
   $effect(() => {
+    const MIN_SECTOR_HUE_DELTA = 60;
+
     raw_sectors.forEach((sector, i) => {
       untrack(() => {
         if (sector.label in hues) {
@@ -38,7 +40,13 @@
           const goldenRatioReciprocal = (Math.sqrt(5) - 1) / 2;
           const random = (Math.random() + goldenRatioReciprocal) % 1;
           hue = random * 360;
-        } while (i > 0 && Math.abs(hues[raw_sectors[i - 1].label] - hue) <= 30);
+        } while (
+          (i > 0 &&
+            Math.abs(hues[raw_sectors[i - 1].label] - hue) <=
+              MIN_SECTOR_HUE_DELTA) ||
+          (i === sectors.length - 1 &&
+            Math.abs(hues[raw_sectors[0].label] - hue) <= MIN_SECTOR_HUE_DELTA)
+        );
 
         hues[sector.label] = hue;
       });
