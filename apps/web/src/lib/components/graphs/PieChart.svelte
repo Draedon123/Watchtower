@@ -17,9 +17,10 @@
   type Props = {
     sectors: Sector[];
     title?: TextStyle & { text: string };
+    percent?: boolean;
   };
 
-  let { sectors: raw_sectors, title }: Props = $props();
+  let { sectors: raw_sectors, title, percent = true }: Props = $props();
 
   let hues: Record<string, number> = $state({});
 
@@ -59,6 +60,7 @@
         const y1 = Math.sin(angle_rad);
 
         const dTheta_rad = 2 * Math.PI * (sector.weight / totalWeight);
+        const startAngle_rad = angle_rad;
         angle_rad += dTheta_rad;
 
         // overlapping helps hide floating point errors
@@ -73,6 +75,7 @@
           x2,
           y2,
           dTheta_rad,
+          startAngle_rad,
         };
       });
 
@@ -92,7 +95,7 @@
   let pieY_px = $derived((svgHeight_px + titleHeightEffective_px) / 2);
 
   function getSectorColour(sector: { label: string; colour?: string }): string {
-    return sector.colour ?? `oklch(75% 80% ${hues[sector.label]})`;
+    return sector.colour ?? `oklch(60% 80% ${hues[sector.label]})`;
   }
 </script>
 
@@ -108,7 +111,7 @@
     </Text>
   {/if}
 
-  <g transform="translate({pieX_px}, {pieY_px})">
+  <g class="pie" transform="translate({pieX_px}, {pieY_px})">
     {#if sectors.length === 1}
       {@const radius = 150}
       {@const sector = sectors[0]}
@@ -134,6 +137,25 @@
           <title>{sector.label}</title>
         </path>
       {/each}
+
+      {#if percent}
+        <!-- ensure text is drawn over the sectors -->
+        {#each sectors as sector (sector.label)}
+          {@const halfTheta = sector.dTheta_rad / 2}
+          {@const r = (2 * radius * Math.sin(halfTheta)) / (3 * halfTheta)}
+          {@const centroidX =
+            r * Math.cos(sector.startAngle_rad + 0.5 * sector.dTheta_rad)}
+          {@const centroidY =
+            r * Math.sin(sector.startAngle_rad + 0.5 * sector.dTheta_rad)}
+          {@const percentage = (sector.dTheta_rad / (2 * Math.PI)) * 100}
+
+          <g class="text">
+            <Text x={centroidX} y={centroidY} size_px={10}>
+              {percentage.toFixed(1)}%
+            </Text>
+          </g>
+        {/each}
+      {/if}
     {/if}
   </g>
 </svg>
@@ -144,9 +166,13 @@
     height: 100%;
   }
 
-  g:hover {
+  g.pie:hover {
     path:not(:hover) {
       filter: brightness(0.5);
     }
+  }
+
+  g.text {
+    pointer-events: none;
   }
 </style>
