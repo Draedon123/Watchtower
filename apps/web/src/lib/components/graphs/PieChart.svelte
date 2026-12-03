@@ -40,7 +40,7 @@
   let layers = $derived(
     new Array(highestLayer)
       .fill(undefined)
-      .map((_, i) => rawSectors.filter((sector) => sector.layer === i + 1))
+      .map((_, i) => rawSectors.filter((sector) => sector.layer ?? 1 === i + 1))
   );
 
   let hues: Record<string, number> = $state({});
