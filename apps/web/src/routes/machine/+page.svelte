@@ -2,7 +2,6 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import MachineCard from "#lib/components/MachineCard.svelte";
   import type { MachineData } from "#lib/components/MachineCard.svelte";
   import {
     connectionStatus,
@@ -16,7 +15,6 @@
   let machineName = $derived(page.url.searchParams.get("key"));
   let data: MachineData | null = $state(null);
   let loop: NodeJS.Timeout | null = null;
-  let hasLoadedData = $state(false);
   let machineExists = $derived(
     machineName !== null &&
       Array.isArray(connectionStatus.connectedMachines) &&
@@ -36,7 +34,6 @@
 
     untrack(() => {
       data = null;
-      hasLoadedData = false;
       current_directory = "/";
     });
   });
@@ -62,8 +59,6 @@
       }
 
       data = (await getAllStatisticsByMachine([machineName]))[0];
-
-      hasLoadedData = true;
     }, 1000);
   });
 
@@ -76,60 +71,65 @@
 </script>
 
 <div class="container">
-  {#if machineExists}
-    <div class="card">
-      {#if data === null}
-        {#if !hasLoadedData}
-          <p>Loading data...</p>
-        {:else}
-          <p>Failed to load data!</p>
-        {/if}
-      {:else}
-        <MachineCard {...data} />
-      {/if}
-    </div>
+  <h1>{machineName}</h1>
 
+  {#if machineExists}
     <div class="pie">
       <PieChart
-        title={{ text: "Physical Memory Usage" }}
+        title={{ text: "CPU & Memory Usage" }}
         sectors={[
-          {
-            label: "Used Physical Memory",
-            weight:
-              (data?.physicalMemory?.total_kib ?? 0) -
-              (data?.physicalMemory?.available_kib ?? 0),
-            layer: 3,
-          },
-          {
-            label: "",
-            weight: data?.physicalMemory?.available_kib ?? 0,
-            filler: true,
-            layer: 3,
-          },
-          {
-            label: "Used Swap Memory",
-            weight:
-              (data?.swapMemory?.total_kib ?? 0) -
-              (data?.swapMemory?.available_kib ?? 0),
-            layer: 2,
-          },
-          {
-            label: "",
-            weight: data?.swapMemory?.available_kib ?? 0,
-            filler: true,
-            layer: 2,
-          },
-          {
-            label: "CPU Usage",
-            weight: data?.cpuUsage ?? 0,
-            layer: 4,
-          },
-          {
-            label: "",
-            weight: 1 - (data?.cpuUsage ?? 0),
-            filler: true,
-            layer: 4,
-          },
+          ...(data?.swapMemory
+            ? [
+                {
+                  label: "Used Swap Memory",
+                  weight:
+                    (data?.swapMemory?.total_kib ?? 0) -
+                    (data?.swapMemory?.available_kib ?? 0),
+                  layer: 2,
+                  colour: "#a00",
+                },
+                {
+                  label: "2",
+                  weight: data?.swapMemory?.available_kib ?? 0,
+                  filler: true,
+                  layer: 2,
+                },
+              ]
+            : []),
+          ...(data?.physicalMemory
+            ? [
+                {
+                  label: "Used Physical Memory",
+                  weight:
+                    (data?.physicalMemory?.total_kib ?? 0) -
+                    (data?.physicalMemory?.available_kib ?? 0),
+                  layer: 3,
+                  colour: "#0a0",
+                },
+                {
+                  label: "3",
+                  weight: data?.physicalMemory?.available_kib ?? 0,
+                  filler: true,
+                  layer: 3,
+                },
+              ]
+            : []),
+          ...(data?.cpuUsage
+            ? [
+                {
+                  label: "CPU Usage",
+                  weight: data?.cpuUsage ?? 0,
+                  layer: 4,
+                  colour: "#00a",
+                },
+                {
+                  label: "4",
+                  weight: 1 - (data?.cpuUsage ?? 0),
+                  filler: true,
+                  layer: 4,
+                },
+              ]
+            : []),
         ]}
       />
     </div>
@@ -202,7 +202,6 @@
       <p>Failed to load files: {error}</p>
     {/await}
   {:else}
-    <h1>{machineName}</h1>
     <p style="text-align: center">Machine not found!</p>
   {/if}
 </div>
@@ -218,18 +217,10 @@
     padding-bottom: 5em;
   }
 
-  .card {
-    width: 100%;
-    height: 70%;
-
-    display: flex;
-    justify-content: center;
-    align-items: center;
-  }
-
   .pie {
     height: 40vh;
     aspect-ratio: 1;
+    border: 1px solid #fff;
   }
 
   .directory {

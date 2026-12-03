@@ -69,12 +69,12 @@
 
             const lastHue =
               i === 0
-                ? (hue + MIN_SECTOR_HUE_DELTA) % 360
+                ? (hue + 2 * MIN_SECTOR_HUE_DELTA) % 360
                 : hues[getSectorKey(layer[i - 1])];
             // only used for the last sector...
             const nextHue =
               i !== layer.length - 1
-                ? (hue + MIN_SECTOR_HUE_DELTA) % 360
+                ? (hue + 2 * MIN_SECTOR_HUE_DELTA) % 360
                 : hues[getSectorKey(layer[0])];
 
             const hueDelta1 = Math.abs(lastHue - hue);
@@ -106,8 +106,8 @@
     const layerAngles: number[] = new Array(highestLayer).fill(-Math.PI / 2);
 
     const sectors = rawSectors
+      .filter((sector) => !sector.filler)
       .sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true }))
-      .filter((sector) => !(sector.filler ?? false))
       .map((sector) => {
         const layer = sector.layer ?? 1;
 
@@ -196,6 +196,7 @@
       {#each sectors as sector (getSectorKey(sector))}
         {@const innerRadius = (radius * (sector.layer - 1)) / highestLayer}
         {@const outerRadius = (radius * sector.layer) / highestLayer}
+
         {@const x1 = innerRadius * sector.x1}
         {@const y1 = innerRadius * sector.y1}
         {@const x2 = sector.x1 * outerRadius}
@@ -204,6 +205,7 @@
         {@const y3 = sector.y2 * outerRadius}
         {@const x4 = innerRadius * sector.x2}
         {@const y4 = innerRadius * sector.y2}
+
         {@const fill = getSectorColour(sector)}
         {@const largeArc = Number(
           sector.dTheta_rad > Math.PI && sector.dTheta_rad < 2 * Math.PI
@@ -227,14 +229,14 @@
               : (radius * (sector.layer - 1)) / highestLayer}
           {@const r2 = (radius * sector.layer) / highestLayer}
           {@const r = (r2 + r1) / 2}
-          {@const centroidX =
+          {@const x =
             r * Math.cos(sector.startAngle_rad + 0.5 * sector.dTheta_rad)}
-          {@const centroidY =
+          {@const y =
             r * Math.sin(sector.startAngle_rad + 0.5 * sector.dTheta_rad)}
           {@const percentage = (sector.dTheta_rad / (2 * Math.PI)) * 100}
 
           <g class="text">
-            <Text x={centroidX} y={centroidY} size_px={12}>
+            <Text {x} {y} size_px={12}>
               {percentage.toFixed(1)}%
             </Text>
           </g>
@@ -253,6 +255,10 @@
   g.pie:hover {
     path:not(:hover) {
       filter: brightness(0.5);
+    }
+
+    path:hover {
+      filter: brightness(1.25);
     }
   }
 
