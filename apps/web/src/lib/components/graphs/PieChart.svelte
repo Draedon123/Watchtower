@@ -94,6 +94,11 @@
   let pieX_px = $derived(svgWidth_px / 2);
   let pieY_px = $derived((svgHeight_px + titleHeightEffective_px) / 2);
 
+  const padding = 0.15;
+  let radius = $derived(
+    ((1 - padding) * (svgHeight_px - titleHeightEffective_px)) / 2
+  );
+
   function getSectorColour(sector: { label: string; colour?: string }): string {
     return sector.colour ?? `oklch(60% 80% ${hues[sector.label]})`;
   }
@@ -113,14 +118,12 @@
 
   <g class="pie" transform="translate({pieX_px}, {pieY_px})">
     {#if sectors.length === 1}
-      {@const radius = 150}
       {@const sector = sectors[0]}
 
       <circle cx={0} cy={0} r={radius} fill={getSectorColour(sector)}>
         <title>{sector.label}</title>
       </circle>
     {:else}
-      {@const radius = 150}
       {#each sectors as sector (sector.label)}
         {@const x1 = sector.x1 * radius}
         {@const y1 = sector.y1 * radius}
@@ -150,7 +153,7 @@
           {@const percentage = (sector.dTheta_rad / (2 * Math.PI)) * 100}
 
           <g class="text">
-            <Text x={centroidX} y={centroidY} size_px={10}>
+            <Text x={centroidX} y={centroidY} size_px={12}>
               {percentage.toFixed(1)}%
             </Text>
           </g>
