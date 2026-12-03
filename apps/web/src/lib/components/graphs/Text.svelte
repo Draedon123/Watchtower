@@ -3,7 +3,7 @@
     size_px: number;
     colour: string;
     rotation_deg: number;
-  }> & { message: string };
+  }>;
 
   type Position = {
     x: number;
@@ -14,8 +14,16 @@
 </script>
 
 <script lang="ts">
-  let { size_px, colour, message, x, y, rotation_deg }: TextStyle & Position =
-    $props();
+  import type { Snippet } from "svelte";
+
+  let {
+    size_px,
+    colour,
+    x,
+    y,
+    rotation_deg,
+    children,
+  }: TextStyle & Position & { children: Snippet } = $props();
 </script>
 
 <text
@@ -23,7 +31,7 @@
   style="font-size: {size_px}; stroke: {colour ?? '#fff'}; fill: {colour ??
     '#fff'}; transform: rotate({rotation_deg ?? '0'}deg)"
   {x}
-  {y}>{message}</text
+  {y}>{@render children()}</text
 >
 
 <style lang="scss">

@@ -11,9 +11,9 @@
     lineColour?: string;
     markerRadius?: number;
     lineWidth?: number;
-    title?: TextStyle;
-    xLabel?: TextStyle;
-    yLabel?: TextStyle;
+    title?: TextStyle & { text: string };
+    xLabel?: TextStyle & { text: string };
+    yLabel?: TextStyle & { text: string };
     yTickFormat?: (value: number) => string;
   };
 
@@ -126,15 +126,17 @@
   bind:clientHeight={svgHeight_px}
 >
   {#if title !== undefined}
-    <Text {...title} x={svgWidth_px / 2} y={titleHeightEffective_px / 2} />
+    <Text {...title} x={svgWidth_px / 2} y={titleHeightEffective_px / 2}>
+      {title.text}
+    </Text>
   {/if}
 
   {#if xLabel !== undefined}
     <Text
       {...xLabel}
       x={svgWidth_px / 2}
-      y={svgHeight_px - xLabelHeightEffective_px / 2}
-    />
+      y={svgHeight_px - xLabelHeightEffective_px / 2}>{xLabel.text}</Text
+    >
   {/if}
 
   {#if yLabel !== undefined}
@@ -142,8 +144,8 @@
       rotation_deg={-90}
       {...yLabel}
       x={yLabelHeightEffective_px / 2}
-      y={svgHeight_px / 2}
-    />
+      y={svgHeight_px / 2}>{yLabel.text}</Text
+    >
   {/if}
 
   {#each yAxisGrid as y (y)}

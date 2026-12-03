@@ -16,7 +16,7 @@
 
   type Props = {
     sectors: Sector[];
-    title?: TextStyle;
+    title?: TextStyle & { text: string };
   };
 
   let { sectors: raw_sectors, title }: Props = $props();
@@ -90,6 +90,10 @@
 
   let pieX_px = $derived(svgWidth_px / 2);
   let pieY_px = $derived((svgHeight_px + titleHeightEffective_px) / 2);
+
+  function getSectorColour(sector: { label: string; colour?: string }): string {
+    return sector.colour ?? `oklch(75% 80% ${hues[sector.label]})`;
+  }
 </script>
 
 <svg
@@ -99,7 +103,9 @@
   bind:clientHeight={svgHeight_px}
 >
   {#if title !== undefined}
-    <Text {...title} x={svgWidth_px / 2} y={titleHeightEffective_px / 2} />
+    <Text {...title} x={svgWidth_px / 2} y={titleHeightEffective_px / 2}>
+      {title.text}
+    </Text>
   {/if}
 
   <g transform="translate({pieX_px}, {pieY_px})">
@@ -107,12 +113,7 @@
       {@const radius = 150}
       {@const sector = sectors[0]}
 
-      <circle
-        cx={0}
-        cy={0}
-        r={radius}
-        fill={sector.colour ?? `oklch(75% 80% ${hues[sector.label]})`}
-      >
+      <circle cx={0} cy={0} r={radius} fill={getSectorColour(sector)}>
         <title>{sector.label}</title>
       </circle>
     {:else}
@@ -122,7 +123,7 @@
         {@const y1 = sector.y1 * radius}
         {@const x2 = sector.x2 * radius}
         {@const y2 = sector.y2 * radius}
-        {@const fill = sector.colour ?? `oklch(75% 80% ${hues[sector.label]})`}
+        {@const fill = getSectorColour(sector)}
         {@const largeArc = Number(
           sector.dTheta_rad > Math.PI && sector.dTheta_rad < 2 * Math.PI
         )}

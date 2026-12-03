@@ -170,7 +170,7 @@
         weight: memory.available_kib / memory.total_kib,
         label: memory.machineName,
       }))}
-      title={{ message: "Physical Memory Usage" }}
+      title={{ text: "Physical Memory Usage" }}
     />
   </div>
 {/if}

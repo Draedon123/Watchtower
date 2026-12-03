@@ -105,9 +105,9 @@
       right={trackTime_s}
       bottom={0}
       top={1}
-      title={{ message: "CPU Usage" }}
-      xLabel={{ message: "Time (s)" }}
-      yLabel={{ message: "CPU Usage %" }}
+      title={{ text: "CPU Usage" }}
+      xLabel={{ text: "Time (s)" }}
+      yLabel={{ text: "CPU Usage %" }}
       yTickFormat={(percent) => Math.round(100 * percent).toString() + "%"}
     />
   </div>
