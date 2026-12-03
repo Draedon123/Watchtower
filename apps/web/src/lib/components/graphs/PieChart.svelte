@@ -3,6 +3,7 @@
     weight: number;
     label: string;
     colour?: string;
+    filler?: boolean;
   };
 
   export type { Sector };
@@ -20,14 +21,14 @@
     percent?: boolean;
   };
 
-  let { sectors: raw_sectors, title, percent = true }: Props = $props();
+  let { sectors: rawSectors, title, percent = true }: Props = $props();
 
   let hues: Record<string, number> = $state({});
 
   $effect(() => {
     const MIN_SECTOR_HUE_DELTA = 60;
 
-    raw_sectors.forEach((sector, i) => {
+    rawSectors.forEach((sector, i) => {
       untrack(() => {
         if (sector.label in hues) {
           return;
@@ -42,10 +43,10 @@
           hue = random * 360;
         } while (
           (i > 0 &&
-            Math.abs(hues[raw_sectors[i - 1].label] - hue) <=
+            Math.abs(hues[rawSectors[i - 1].label] - hue) <=
               MIN_SECTOR_HUE_DELTA) ||
           (i === sectors.length - 1 &&
-            Math.abs(hues[raw_sectors[0].label] - hue) <= MIN_SECTOR_HUE_DELTA)
+            Math.abs(hues[rawSectors[0].label] - hue) <= MIN_SECTOR_HUE_DELTA)
         );
 
         hues[sector.label] = hue;
@@ -54,20 +55,23 @@
   });
 
   let sectors = $derived.by(() => {
-    const totalWeight = raw_sectors.reduce(
+    const totalWeight = rawSectors.reduce(
       (total, current) => total + current.weight,
       0
     );
 
     let angle_rad = -Math.PI / 2;
 
-    const sectors = raw_sectors
+    const sectors = rawSectors
       .sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true }))
+      .filter((sector) => !(sector.filler ?? false))
       .map((sector) => {
         const x1 = Math.cos(angle_rad);
         const y1 = Math.sin(angle_rad);
 
-        const dTheta_rad = 2 * Math.PI * (sector.weight / totalWeight);
+        // ensure this is not NaN
+        const relativeWeight = sector.weight / totalWeight || 0;
+        const dTheta_rad = 2 * Math.PI * relativeWeight;
         const startAngle_rad = angle_rad;
         angle_rad += dTheta_rad;
 
@@ -125,7 +129,7 @@
   {/if}
 
   <g class="pie" transform="translate({pieX_px}, {pieY_px})">
-    {#if sectors.length === 1}
+    {#if rawSectors.length === 1}
       {@const sector = sectors[0]}
 
       <circle cx={0} cy={0} r={radius} fill={getSectorColour(sector)}>
@@ -153,7 +157,7 @@
         <!-- ensure text is drawn over the sectors -->
         {#each sectors as sector (sector.label)}
           {@const halfTheta = sector.dTheta_rad / 2}
-          {@const r = (2 * radius * Math.sin(halfTheta)) / (3 * halfTheta)}
+          {@const r = (2 * radius * Math.sin(halfTheta)) / (3 * halfTheta) || 0}
           {@const centroidX =
             r * Math.cos(sector.startAngle_rad + 0.5 * sector.dTheta_rad)}
           {@const centroidY =

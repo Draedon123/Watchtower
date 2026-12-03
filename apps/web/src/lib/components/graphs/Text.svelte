@@ -27,7 +27,6 @@
 </script>
 
 <text
-  class="title"
   style="font-size: {size_px}; stroke: {colour ?? '#fff'}; fill: {colour ??
     '#fff'}; transform: rotate({rotation_deg ?? '0'}deg)"
   {x}

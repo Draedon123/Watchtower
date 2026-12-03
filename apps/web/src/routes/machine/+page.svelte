@@ -11,6 +11,7 @@
     type DirectoryEntry,
   } from "#lib/request.svelte.ts";
   import { onDestroy, onMount, untrack } from "svelte";
+  import PieChart from "#lib/components/graphs/PieChart.svelte";
 
   let machineName = $derived(page.url.searchParams.get("key"));
   let data: MachineData | null = $state(null);
@@ -86,6 +87,25 @@
       {:else}
         <MachineCard {...data} />
       {/if}
+    </div>
+
+    <div class="pie">
+      <PieChart
+        title={{ text: "Physical Memory Usage" }}
+        sectors={[
+          {
+            label: "Used",
+            weight:
+              (data?.physicalMemory?.total_kib ?? 0) -
+              (data?.physicalMemory?.available_kib ?? 0),
+          },
+          {
+            label: "",
+            weight: data?.physicalMemory?.available_kib ?? 0,
+            filler: true,
+          },
+        ]}
+      />
     </div>
 
     <h2>Files</h2>
@@ -179,6 +199,11 @@
     display: flex;
     justify-content: center;
     align-items: center;
+  }
+
+  .pie {
+    height: 25vh;
+    aspect-ratio: 1;
   }
 
   .directory {
