@@ -221,25 +221,23 @@
       {#if percent}
         <!-- ensure text is drawn over the sectors -->
         {#each sectors as sector (getSectorKey(sector))}
-          {#if sector.dTheta_rad > 0.005}
-            {@const r1 =
-              highestLayer === 1
-                ? 0
-                : (radius * (sector.layer - 1)) / highestLayer}
-            {@const r2 = (radius * sector.layer) / highestLayer}
-            {@const r = (r2 + r1) / 2}
-            {@const centroidX =
-              r * Math.cos(sector.startAngle_rad + 0.5 * sector.dTheta_rad)}
-            {@const centroidY =
-              r * Math.sin(sector.startAngle_rad + 0.5 * sector.dTheta_rad)}
-            {@const percentage = (sector.dTheta_rad / (2 * Math.PI)) * 100}
+          {@const r1 =
+            highestLayer === 1
+              ? 0
+              : (radius * (sector.layer - 1)) / highestLayer}
+          {@const r2 = (radius * sector.layer) / highestLayer}
+          {@const r = (r2 + r1) / 2}
+          {@const centroidX =
+            r * Math.cos(sector.startAngle_rad + 0.5 * sector.dTheta_rad)}
+          {@const centroidY =
+            r * Math.sin(sector.startAngle_rad + 0.5 * sector.dTheta_rad)}
+          {@const percentage = (sector.dTheta_rad / (2 * Math.PI)) * 100}
 
-            <g class="text">
-              <Text x={centroidX} y={centroidY} size_px={12}>
-                {percentage.toFixed(1)}%
-              </Text>
-            </g>
-          {/if}
+          <g class="text">
+            <Text x={centroidX} y={centroidY} size_px={12}>
+              {percentage.toFixed(1)}%
+            </Text>
+          </g>
         {/each}
       {/if}
     {/if}
