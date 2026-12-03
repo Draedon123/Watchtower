@@ -40,7 +40,9 @@
   let layers = $derived(
     new Array(highestLayer)
       .fill(undefined)
-      .map((_, i) => rawSectors.filter((sector) => sector.layer ?? 1 === i + 1))
+      .map((_, i) =>
+        rawSectors.filter((sector) => (sector.layer ?? 1) === i + 1)
+      )
   );
 
   let hues: Record<string, number> = $state({});
@@ -59,21 +61,37 @@
 
           let hue: number;
 
-          do {
-            // https://martin.ankerl.com/2009/12/09/how-to-create-random-colors-programmatically/
+          // debugger;
+          while (true) {
             const goldenRatioReciprocal = (Math.sqrt(5) - 1) / 2;
             const random = (Math.random() + goldenRatioReciprocal) % 1;
             hue = random * 360;
-          } while (
-            (i > 0 &&
-              Math.abs(hues[getSectorKey(layer[i - 1])] - hue) <=
-                MIN_SECTOR_HUE_DELTA) ||
-            (i === sectors.length - 1 &&
-              Math.abs(hues[getSectorColour(layer[0])] - hue) <=
-                MIN_SECTOR_HUE_DELTA)
-          );
 
-          hues[key] = hue;
+            const lastHue =
+              i === 0
+                ? (hue + MIN_SECTOR_HUE_DELTA) % 360
+                : hues[getSectorKey(layer[i - 1])];
+            // only used for the last sector...
+            const nextHue =
+              i !== layer.length - 1
+                ? (hue + MIN_SECTOR_HUE_DELTA) % 360
+                : hues[getSectorKey(layer[0])];
+
+            const hueDelta1 = Math.abs(lastHue - hue);
+            const hueDelta2 = Math.abs(nextHue - hue);
+
+            hues[key] = hue;
+
+            if (
+              i === 0 ||
+              (hueDelta1 >= MIN_SECTOR_HUE_DELTA &&
+                360 - hueDelta1 >= MIN_SECTOR_HUE_DELTA &&
+                hueDelta2 >= MIN_SECTOR_HUE_DELTA &&
+                360 - hueDelta2 >= MIN_SECTOR_HUE_DELTA)
+            ) {
+              break;
+            }
+          }
         });
       });
     });
@@ -96,9 +114,12 @@
         const x1 = Math.cos(layerAngles[layer - 1]);
         const y1 = Math.sin(layerAngles[layer - 1]);
 
-        // ensure this is not NaN
-        const relativeWeight =
-          sector.weight / totalLayerWeights[layer - 1] || 0;
+        let relativeWeight = Math.min(
+          sector.weight / totalLayerWeights[layer - 1] || 0,
+          // ensure 100% renders as a (nearly) full pie and not as an empty sector
+          1 - 1e-4
+        );
+
         const dTheta_rad = 2 * Math.PI * relativeWeight;
         const startAngle_rad = layerAngles[layer - 1];
         layerAngles[layer - 1] += dTheta_rad;
@@ -147,7 +168,7 @@
     return sector.colour ?? `oklch(60% 80% ${hues[getSectorKey(sector)]})`;
   }
 
-  function getSectorKey(sector: { label: string; layer?: number }): string {
+  function getSectorKey(sector: { label: string }): string {
     return sector.label;
   }
 </script>
@@ -200,27 +221,25 @@
       {#if percent}
         <!-- ensure text is drawn over the sectors -->
         {#each sectors as sector (getSectorKey(sector))}
-          {@const halfTheta = sector.dTheta_rad / 2}
-          {@const r1 =
-            highestLayer === 1
-              ? 0
-              : (radius * (sector.layer - 1)) / highestLayer}
-          {@const r2 = (radius * sector.layer) / highestLayer}
-          {@const r =
-            (((r2 ** 3 - r1 ** 3) / (r2 ** 2 - r1 ** 2)) *
-              (2 * Math.sin(halfTheta))) /
-              (3 * halfTheta) || 0}
-          {@const centroidX =
-            r * Math.cos(sector.startAngle_rad + 0.5 * sector.dTheta_rad)}
-          {@const centroidY =
-            r * Math.sin(sector.startAngle_rad + 0.5 * sector.dTheta_rad)}
-          {@const percentage = (sector.dTheta_rad / (2 * Math.PI)) * 100}
+          {#if sector.dTheta_rad > 0.005}
+            {@const r1 =
+              highestLayer === 1
+                ? 0
+                : (radius * (sector.layer - 1)) / highestLayer}
+            {@const r2 = (radius * sector.layer) / highestLayer}
+            {@const r = (r2 + r1) / 2}
+            {@const centroidX =
+              r * Math.cos(sector.startAngle_rad + 0.5 * sector.dTheta_rad)}
+            {@const centroidY =
+              r * Math.sin(sector.startAngle_rad + 0.5 * sector.dTheta_rad)}
+            {@const percentage = (sector.dTheta_rad / (2 * Math.PI)) * 100}
 
-          <g class="text">
-            <Text x={centroidX} y={centroidY} size_px={12}>
-              {percentage.toFixed(1)}%
-            </Text>
-          </g>
+            <g class="text">
+              <Text x={centroidX} y={centroidY} size_px={12}>
+                {percentage.toFixed(1)}%
+              </Text>
+            </g>
+          {/if}
         {/each}
       {/if}
     {/if}

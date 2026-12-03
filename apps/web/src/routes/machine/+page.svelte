@@ -94,15 +94,41 @@
         title={{ text: "Physical Memory Usage" }}
         sectors={[
           {
-            label: "Used",
+            label: "Used Physical Memory",
             weight:
               (data?.physicalMemory?.total_kib ?? 0) -
               (data?.physicalMemory?.available_kib ?? 0),
+            layer: 3,
           },
           {
             label: "",
             weight: data?.physicalMemory?.available_kib ?? 0,
             filler: true,
+            layer: 3,
+          },
+          {
+            label: "Used Swap Memory",
+            weight:
+              (data?.swapMemory?.total_kib ?? 0) -
+              (data?.swapMemory?.available_kib ?? 0),
+            layer: 2,
+          },
+          {
+            label: "",
+            weight: data?.swapMemory?.available_kib ?? 0,
+            filler: true,
+            layer: 2,
+          },
+          {
+            label: "CPU Usage",
+            weight: data?.cpuUsage ?? 0,
+            layer: 4,
+          },
+          {
+            label: "",
+            weight: 1 - (data?.cpuUsage ?? 0),
+            filler: true,
+            layer: 4,
           },
         ]}
       />
@@ -202,7 +228,7 @@
   }
 
   .pie {
-    height: 25vh;
+    height: 40vh;
     aspect-ratio: 1;
   }
 
