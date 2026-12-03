@@ -4,6 +4,7 @@
     label: string;
     colour?: string;
     filler?: boolean;
+    layer?: number;
   };
 
   export type { Sector };
@@ -19,69 +20,96 @@
     sectors: Sector[];
     title?: TextStyle & { text: string };
     percent?: boolean;
+    sectorOutlineColour?: string;
   };
 
-  let { sectors: rawSectors, title, percent = true }: Props = $props();
+  let {
+    sectors: rawSectors,
+    title,
+    percent = true,
+    sectorOutlineColour = "#fff",
+  }: Props = $props();
+
+  let highestLayer = $derived(
+    rawSectors.reduce(
+      (highest, current) => Math.max(highest, current.layer ?? 1),
+      1
+    )
+  );
+
+  let layers = $derived(
+    new Array(highestLayer)
+      .fill(undefined)
+      .map((_, i) => rawSectors.filter((sector) => sector.layer === i + 1))
+  );
 
   let hues: Record<string, number> = $state({});
 
   $effect(() => {
     const MIN_SECTOR_HUE_DELTA = 60;
 
-    rawSectors.forEach((sector, i) => {
-      untrack(() => {
-        if (sector.label in hues) {
-          return;
-        }
+    layers.forEach((layer) => {
+      layer.forEach((sector, i) => {
+        untrack(() => {
+          const key = getSectorKey(sector);
 
-        let hue: number;
+          if (key in hues) {
+            return;
+          }
 
-        do {
-          // https://martin.ankerl.com/2009/12/09/how-to-create-random-colors-programmatically/
-          const goldenRatioReciprocal = (Math.sqrt(5) - 1) / 2;
-          const random = (Math.random() + goldenRatioReciprocal) % 1;
-          hue = random * 360;
-        } while (
-          (i > 0 &&
-            Math.abs(hues[rawSectors[i - 1].label] - hue) <=
-              MIN_SECTOR_HUE_DELTA) ||
-          (i === sectors.length - 1 &&
-            Math.abs(hues[rawSectors[0].label] - hue) <= MIN_SECTOR_HUE_DELTA)
-        );
+          let hue: number;
 
-        hues[sector.label] = hue;
+          do {
+            // https://martin.ankerl.com/2009/12/09/how-to-create-random-colors-programmatically/
+            const goldenRatioReciprocal = (Math.sqrt(5) - 1) / 2;
+            const random = (Math.random() + goldenRatioReciprocal) % 1;
+            hue = random * 360;
+          } while (
+            (i > 0 &&
+              Math.abs(hues[getSectorKey(layer[i - 1])] - hue) <=
+                MIN_SECTOR_HUE_DELTA) ||
+            (i === sectors.length - 1 &&
+              Math.abs(hues[getSectorColour(layer[0])] - hue) <=
+                MIN_SECTOR_HUE_DELTA)
+          );
+
+          hues[key] = hue;
+        });
       });
     });
   });
 
   let sectors = $derived.by(() => {
-    const totalWeight = rawSectors.reduce(
-      (total, current) => total + current.weight,
-      0
-    );
+    const totalLayerWeights: number[] = new Array(highestLayer).fill(0);
+    rawSectors.forEach((sector) => {
+      totalLayerWeights[(sector.layer ?? 1) - 1] += sector.weight;
+    });
 
-    let angle_rad = -Math.PI / 2;
+    const layerAngles: number[] = new Array(highestLayer).fill(-Math.PI / 2);
 
     const sectors = rawSectors
       .sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true }))
       .filter((sector) => !(sector.filler ?? false))
       .map((sector) => {
-        const x1 = Math.cos(angle_rad);
-        const y1 = Math.sin(angle_rad);
+        const layer = sector.layer ?? 1;
+
+        const x1 = Math.cos(layerAngles[layer - 1]);
+        const y1 = Math.sin(layerAngles[layer - 1]);
 
         // ensure this is not NaN
-        const relativeWeight = sector.weight / totalWeight || 0;
+        const relativeWeight =
+          sector.weight / totalLayerWeights[layer - 1] || 0;
         const dTheta_rad = 2 * Math.PI * relativeWeight;
-        const startAngle_rad = angle_rad;
-        angle_rad += dTheta_rad;
+        const startAngle_rad = layerAngles[layer - 1];
+        layerAngles[layer - 1] += dTheta_rad;
 
-        // overlapping helps hide floating point errors
-        const x2 = Math.cos(angle_rad + 0.001);
-        const y2 = Math.sin(angle_rad + 0.001);
+        const x2 = Math.cos(layerAngles[layer - 1]);
+        const y2 = Math.sin(layerAngles[layer - 1]);
 
         return {
           label: sector.label,
           colour: sector.colour,
+          layer: sector.layer ?? 1,
           x1,
           y1,
           x2,
@@ -111,8 +139,16 @@
     ((1 - padding) * (svgHeight_px - titleHeightEffective_px)) / 2
   );
 
-  function getSectorColour(sector: { label: string; colour?: string }): string {
-    return sector.colour ?? `oklch(60% 80% ${hues[sector.label]})`;
+  function getSectorColour(sector: {
+    label: string;
+    colour?: string;
+    layer?: number;
+  }): string {
+    return sector.colour ?? `oklch(60% 80% ${hues[getSectorKey(sector)]})`;
+  }
+
+  function getSectorKey(sector: { label: string; layer?: number }): string {
+    return sector.label;
   }
 </script>
 
@@ -136,18 +172,26 @@
         <title>{sector.label}</title>
       </circle>
     {:else}
-      {#each sectors as sector (sector.label)}
-        {@const x1 = sector.x1 * radius}
-        {@const y1 = sector.y1 * radius}
-        {@const x2 = sector.x2 * radius}
-        {@const y2 = sector.y2 * radius}
+      {#each sectors as sector (getSectorKey(sector))}
+        {@const innerRadius = (radius * (sector.layer - 1)) / highestLayer}
+        {@const outerRadius = (radius * sector.layer) / highestLayer}
+        {@const x1 = innerRadius * sector.x1}
+        {@const y1 = innerRadius * sector.y1}
+        {@const x2 = sector.x1 * outerRadius}
+        {@const y2 = sector.y1 * outerRadius}
+        {@const x3 = sector.x2 * outerRadius}
+        {@const y3 = sector.y2 * outerRadius}
+        {@const x4 = innerRadius * sector.x2}
+        {@const y4 = innerRadius * sector.y2}
         {@const fill = getSectorColour(sector)}
         {@const largeArc = Number(
           sector.dTheta_rad > Math.PI && sector.dTheta_rad < 2 * Math.PI
         )}
+        <!-- TODO: fix outline layer problems. maybe some dynamic reording of the sectors list depending on what layer's being hovered over? -->
         <path
-          d="M0 0 {x1} {y1} A{radius} {radius} 0 {largeArc} 1 {x2} {y2}"
+          d="M {x1} {y1} {x2} {y2} A{outerRadius} {outerRadius} 0 {largeArc} 1 {x3} {y3} L {x4} {y4} A {innerRadius} {innerRadius} 0 {largeArc} 0 {x1} {y1}"
           {fill}
+          stroke={sectorOutlineColour}
         >
           <title>{sector.label}</title>
         </path>
@@ -155,9 +199,17 @@
 
       {#if percent}
         <!-- ensure text is drawn over the sectors -->
-        {#each sectors as sector (sector.label)}
+        {#each sectors as sector (getSectorKey(sector))}
           {@const halfTheta = sector.dTheta_rad / 2}
-          {@const r = (2 * radius * Math.sin(halfTheta)) / (3 * halfTheta) || 0}
+          {@const r1 =
+            highestLayer === 1
+              ? 0
+              : (radius * (sector.layer - 1)) / highestLayer}
+          {@const r2 = (radius * sector.layer) / highestLayer}
+          {@const r =
+            (((r2 ** 3 - r1 ** 3) / (r2 ** 2 - r1 ** 2)) *
+              (2 * Math.sin(halfTheta))) /
+              (3 * halfTheta) || 0}
           {@const centroidX =
             r * Math.cos(sector.startAngle_rad + 0.5 * sector.dTheta_rad)}
           {@const centroidY =

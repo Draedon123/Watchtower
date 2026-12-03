@@ -15,7 +15,7 @@
   let redirect = $derived(page.url.searchParams.get("redirect"));
   let averageCpuUsage: number = $state(0);
   let physicalMemory: (MemoryData & { machineName: string })[] = $state([]);
-  let swapMemory: MemoryData[] = $state([]);
+  let swapMemory: (MemoryData & { machineName: string })[] = $state([]);
 
   let totalPhysicalUsed_gib: number = $derived(
     physicalMemory.reduce(
@@ -113,6 +113,7 @@
         return {
           available_kib: memory.data.value[0],
           total_kib: memory.data.value[1],
+          machineName: memory.machine,
         };
       });
 
@@ -166,11 +167,19 @@
 
   <div class="pie-container">
     <PieChart
-      sectors={physicalMemory.map((memory) => ({
-        weight: memory.available_kib / memory.total_kib,
-        label: memory.machineName,
-      }))}
-      title={{ text: "Physical Memory Usage" }}
+      sectors={[
+        ...swapMemory.map((memory) => ({
+          weight: memory.available_kib / memory.total_kib,
+          label: memory.machineName + " Swap",
+          layer: 2,
+        })),
+        ...physicalMemory.map((memory) => ({
+          weight: memory.available_kib / memory.total_kib,
+          label: memory.machineName + " Physical",
+          layer: 3,
+        })),
+      ]}
+      title={{ text: "Memory Usage" }}
     />
   </div>
 {/if}
