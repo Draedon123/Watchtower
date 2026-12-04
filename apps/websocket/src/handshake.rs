@@ -1,7 +1,9 @@
 use std::{error::Error, fmt::Display};
 
 use crypto::base_64;
-use http::{http_method::HttpMethod, request::Request};
+use http::{
+  http_method::HttpMethod, http_status_codes::HttpStatusCode, request::Request,
+};
 use misc::uri::Uri;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -108,12 +110,16 @@ impl Handshake {
 #[derive(Debug)]
 pub enum HandshakeFail {
   InvalidHttpMethod,
+  InvalidStatusCode,
   InvalidURI,
   MissingHost,
   InvalidUpgradeHeader,
   InvalidConnectionHeader,
   InvalidKey,
+  InvalidAcceptHeader,
   InvalidVersion,
+  UnrecognisedExtension,
+  UnrecognisedProtocol,
   SendFail,
 }
 
@@ -125,7 +131,13 @@ impl Display for HandshakeFail {
       Self::InvalidHttpMethod => {
         write!(f, "Invalid Http Method: Method must be {}", HttpMethod::Get)
       }
-
+      Self::InvalidStatusCode => {
+        write!(
+          f,
+          "Invalid status code. Code must be {}",
+          HttpStatusCode::Status101
+        )
+      }
       Self::InvalidURI => write!(f, "Invalid URI"),
 
       Self::MissingHost => write!(f, "Missing \"Host\" HTTP header"),
@@ -138,8 +150,15 @@ impl Display for HandshakeFail {
         "Invalid \"Connection\" HTTP header. Header must be \"upgrade\""
       ),
       Self::InvalidKey => write!(f, "Invalid WebSocket key"),
+      Self::InvalidAcceptHeader => write!(f, "Invalid WebSocket accept header"),
       Self::InvalidVersion => {
         write!(f, "Invalid WebSocket version. Version must be \"13\"")
+      }
+      Self::UnrecognisedExtension => {
+        write!(f, "Unrecognised extension negotiated")
+      }
+      Self::UnrecognisedProtocol => {
+        write!(f, "Unrecognised protocol negotiated")
       }
       Self::SendFail => {
         write!(f, "Failed to send handshake response")
@@ -181,7 +200,6 @@ mod tests {
   #[test]
   fn resource_name_full() {
     let uri = Uri::new("/foo?bar").expect("URI should be valid");
-    println!("{}", uri.fragment);
     let resource_name = Handshake::get_resource_name(&uri);
 
     assert_eq!(resource_name, "/foo?bar");

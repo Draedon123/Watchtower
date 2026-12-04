@@ -1,5 +1,9 @@
 use std::collections::{HashMap, hash_map::Entry};
 
+use http::{
+  header::Headers, http_connection::HttpConnection,
+  http_status_codes::HttpStatusCode,
+};
 use tokio::{
   net::TcpStream,
   sync::{mpsc, oneshot},
@@ -7,7 +11,9 @@ use tokio::{
 };
 
 use crate::{
+  handshake::{Handshake, HandshakeFail},
   server_client::{Command, CommandType, Event, EventType, ServerClient},
+  utils::get_accept_key,
   ws_message::{WsError, WsMessage, WsMessageType, WsReply},
   ws_server_handle::{ClientRequest, WsServerHandle},
 };
@@ -91,8 +97,10 @@ impl Server {
 
   async fn handle_message(&mut self, message: WsMessage) {
     let result = match message.message {
-      WsMessageType::NewClient(client_id, socket) => {
-        self.add_client(client_id, socket)
+      WsMessageType::NewClient(client_id, socket, handshake) => {
+        self
+          .add_client(client_id, socket, message.reply_tx, handshake)
+          .await
       }
       WsMessageType::SendText(client_id, payload) => {
         self
@@ -274,31 +282,53 @@ impl Server {
     }
   }
 
-  fn add_client(
+  async fn add_client(
     &mut self,
     client_id: String,
     socket: TcpStream,
+    reply_tx: oneshot::Sender<WsReply>,
+    handshake: Handshake,
   ) -> Result<(), WsError> {
     let (command_tx, command_rx) = mpsc::channel::<Command>(32);
 
-    let mut client = ServerClient::new(
-      socket,
-      command_rx,
-      self.event_tx.clone(),
-      client_id.clone(),
-    );
+    let entry = self.private_client_handles.entry(client_id.clone());
 
-    let entry = self.private_client_handles.entry(client_id);
-
-    match entry {
-      Entry::Occupied(_) => Err(WsError::DuplicateKey),
+    let result = match entry {
+      Entry::Occupied(_) => Err(WsError::DuplicateKey(socket)),
       Entry::Vacant(entry) => {
+        let mut response = http::response::Response::new();
+        let mut connection = HttpConnection::new(socket);
+
+        response.status_code = HttpStatusCode::Status101;
+        // TODO: negotiate protocols and extensions
+        response.headers = Headers::from(vec![
+          ("Upgrade", "websocket"),
+          ("Connection", "Upgrade"),
+          ("Sec-WebSocket-Accept", &get_accept_key(&handshake.key)),
+        ]);
+
+        connection
+          .send_response(&mut response)
+          .await
+          .map_err(|_| WsError::HandshakeFail(HandshakeFail::SendFail))?;
+
+        let mut client = ServerClient::new(
+          connection.into_stream(),
+          command_rx,
+          self.event_tx.clone(),
+          client_id,
+        );
+
         entry.insert(command_tx);
         tokio::spawn(async move { client.run().await });
 
-        Ok(())
+        Ok(String::from("Successfully added client"))
       }
-    }
+    };
+
+    reply_tx
+      .send(result)
+      .map_err(|_| WsError::ChannelCommunicationFail)
   }
 
   async fn handle_client_request(&mut self, request: ClientRequest) {

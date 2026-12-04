@@ -7,8 +7,8 @@ use http::{
 use tokio::time::sleep;
 use watchtower_server::{route::RouteResult, server::ServerRequest};
 use websocket::{
-  server_client::EventType, ws_server_handle::WsServerHandle,
-  ws_status_code::WsStatusCode,
+  server_client::EventType, ws_message::WsError,
+  ws_server_handle::WsServerHandle, ws_status_code::WsStatusCode,
 };
 
 use crate::routes::utils::respond_if_unauthenticated;
@@ -36,7 +36,23 @@ pub fn initialise_websocket_connection(
 
     match result {
       Ok(Some(Err(error))) => {
-        eprintln!("{error}");
+        let stringified_error = error.to_string();
+
+        if let WsError::DuplicateKey(socket) = error {
+          response.status_code = HttpStatusCode::Status400;
+          // TODO continue connection
+          response.headers.set_header("Connection", "keep-alive");
+          response.body = Body::Text(stringified_error);
+
+          let mut connection = HttpConnection::new(socket);
+          if let Err(error) = connection.send_response(response).await {
+            eprintln!(
+              "Failed to send response for failed WebSocket connection: {error}"
+            );
+          };
+
+          return RouteResult::Respond(connection);
+        }
       }
       Ok(_) => {
         let machine_handle =
@@ -100,11 +116,13 @@ pub fn initialise_websocket_connection(
         response.headers.set_header("Connection", "close");
         response.body = Body::Text(error.to_string());
 
-        if let Err(error) = connection.as_mut().send_response(response).await {
+        if let Err(error) = connection.send_response(response).await {
           eprintln!(
             "Failed to send response for failed WebSocket connection: {error}"
           );
         };
+
+        return RouteResult::Respond(connection);
       }
     }
 

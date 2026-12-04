@@ -1,13 +1,9 @@
-use http::{
-  header::Headers, http_connection::HttpConnection,
-  http_status_codes::HttpStatusCode, request::Request,
-};
+use http::{http_connection::HttpConnection, request::Request};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::{
-  handshake::{Handshake, HandshakeFail},
+  handshake::Handshake,
   server_client::Event,
-  utils::get_accept_key,
   ws_message::{WsError, WsMessage, WsMessageType, WsReply},
   ws_status_code::WsStatusCode,
 };
@@ -28,40 +24,38 @@ impl WsServerHandle {
     }
   }
 
+  #[allow(clippy::result_large_err)]
   pub async fn handle_http_request(
     &self,
     id: String,
     request: &Request,
-    mut connection: HttpConnection,
-  ) -> Result<Option<WsReply>, (WsError, Box<HttpConnection>)> {
+    connection: HttpConnection,
+  ) -> Result<Option<WsReply>, (WsError, HttpConnection)> {
     match Handshake::from_request(request) {
       Ok(handshake) => {
-        let result = Self::accept_handshake(&mut connection, &handshake).await;
+        let (tx, rx) = oneshot::channel::<WsReply>();
 
-        match result {
-          Ok(_) => {
-            let (tx, rx) = oneshot::channel::<WsReply>();
+        if self
+          .server_tx
+          .send(WsMessage {
+            message: WsMessageType::NewClient(
+              id,
+              connection.into_stream(),
+              handshake,
+            ),
+            reply_tx: tx,
+          })
+          .await
+          .is_err()
+        {
+          return Ok(Some(WsReply::Err(WsError::ChannelCommunicationFail)));
+        };
 
-            if self
-              .server_tx
-              .send(WsMessage {
-                message: WsMessageType::NewClient(id, connection.into_stream()),
-                reply_tx: tx,
-              })
-              .await
-              .is_err()
-            {
-              return Ok(Some(WsReply::Err(WsError::ChannelCommunicationFail)));
-            };
+        let reply = rx.await;
 
-            Ok(rx.await.ok())
-          }
-          Err(error) => {
-            Err((WsError::HandshakeFail(error), Box::new(connection)))
-          }
-        }
+        Ok(reply.ok())
       }
-      Err(error) => Err((WsError::HandshakeFail(error), Box::new(connection))),
+      Err(error) => Err((WsError::HandshakeFail(error), connection)),
     }
   }
 
@@ -117,26 +111,6 @@ impl WsServerHandle {
       Ok(reply) => reply,
       Err(_) => WsReply::Err(WsError::NoReplyReceived),
     }
-  }
-
-  async fn accept_handshake(
-    connection: &mut HttpConnection,
-    handshake: &Handshake,
-  ) -> Result<(), HandshakeFail> {
-    let mut response = http::response::Response::new();
-
-    response.status_code = HttpStatusCode::Status101;
-    // TODO: negotiate protocols and extensions
-    response.headers = Headers::from(vec![
-      ("Upgrade", "websocket"),
-      ("Connection", "Upgrade"),
-      ("Sec-WebSocket-Accept", &get_accept_key(&handshake.key)),
-    ]);
-
-    connection
-      .send_response(&mut response)
-      .await
-      .map_err(|_| HandshakeFail::SendFail)
   }
 
   pub async fn get_event_receiver(

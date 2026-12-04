@@ -3,7 +3,9 @@ use std::{error::Error, fmt::Display};
 use tokio::{net::TcpStream, sync::oneshot};
 
 use crate::{
-  frame::FrameError, handshake::HandshakeFail, ws_status_code::WsStatusCode,
+  frame::FrameError,
+  handshake::{Handshake, HandshakeFail},
+  ws_status_code::WsStatusCode,
 };
 
 #[derive(Debug)]
@@ -24,7 +26,7 @@ impl WsMessage {
 #[derive(Debug)]
 pub enum WsMessageType {
   /// (Client ID, Socket)
-  NewClient(String, TcpStream),
+  NewClient(String, TcpStream, Handshake),
   /// (Client ID, Message)
   SendText(String, String),
   /// (Client ID, Message)
@@ -39,7 +41,7 @@ pub type WsReply = Result<String, WsError>;
 
 #[derive(Debug)]
 pub enum WsError {
-  DuplicateKey,
+  DuplicateKey(TcpStream),
   KeyNotFound,
   HandshakeFail(HandshakeFail),
   ChannelCommunicationFail,
@@ -53,7 +55,7 @@ impl Error for WsError {}
 impl Display for WsError {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     match self {
-      Self::DuplicateKey => write!(f, "Key already exists"),
+      Self::DuplicateKey(_) => write!(f, "Key already exists"),
       Self::KeyNotFound => write!(f, "Key not found"),
       Self::HandshakeFail(error) => error.fmt(f),
       Self::ChannelCommunicationFail => {

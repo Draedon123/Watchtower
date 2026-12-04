@@ -11,6 +11,7 @@ use tokio::{
 };
 
 use crate::{
+  handshake::HandshakeFail,
   server_client::{Command, CommandType, Event, ServerClient},
   utils::get_accept_key,
   ws_message::{WsError, WsReply},
@@ -27,6 +28,7 @@ impl ClientHandle {
     uri: Uri,
     client_id: String,
     base_headers: Option<Headers>,
+    // TODO: enum errors, not string errors
   ) -> Result<(Self, mpsc::Receiver<Event>), String> {
     let (command_tx, command_rx) = mpsc::channel::<Command>(32);
     let (event_tx, event_rx) = mpsc::channel::<Event>(32);
@@ -67,22 +69,24 @@ impl ClientHandle {
 
     match response {
       Ok(response) => {
-        if Self::validate_response(&response, &extensions, &protocols, &key) {
-          let rng: rand::rngs::SmallRng = rand::make_rng();
-          let handle = Self { command_tx, rng };
+        match Self::validate_response(&response, &extensions, &protocols, &key)
+        {
+          Ok(_) => {
+            let rng: rand::rngs::SmallRng = rand::make_rng();
+            let handle = Self { command_tx, rng };
 
-          let mut client = ServerClient::new(
-            connection.into_stream(),
-            command_rx,
-            event_tx,
-            client_id,
-          );
+            let mut client = ServerClient::new(
+              connection.into_stream(),
+              command_rx,
+              event_tx,
+              client_id,
+            );
 
-          tokio::spawn(async move { client.run().await });
+            tokio::spawn(async move { client.run().await });
 
-          Ok((handle, event_rx))
-        } else {
-          Err(String::from("Invalid handshake"))
+            Ok((handle, event_rx))
+          }
+          Err(error) => Err(format!("Invalid handshake: {error}")),
         }
       }
       Err(error) => Err(format!("Failed to send handshake: {error}")),
@@ -141,28 +145,28 @@ impl ClientHandle {
     available_extensions: &[String],
     available_protocols: &[String],
     key: &str,
-  ) -> bool {
+  ) -> Result<(), HandshakeFail> {
     if let HttpStatusCode::Status101 = response.status_code {
     } else {
-      return false;
+      return Err(HandshakeFail::InvalidStatusCode);
     }
 
     let upgrade = response.headers.get_header("Upgrade");
     if !upgrade.is_none_or(|upgrade| upgrade.eq_ignore_ascii_case("websocket"))
     {
-      return false;
+      return Err(HandshakeFail::InvalidUpgradeHeader);
     }
 
     let connection = response.headers.get_header("Connection");
     if !connection
       .is_none_or(|connection| connection.eq_ignore_ascii_case("upgrade"))
     {
-      return false;
+      return Err(HandshakeFail::InvalidConnectionHeader);
     }
 
     let accept = response.headers.get_header("Sec-WebSocket-Accept");
     if accept.is_none_or(|accept| accept.trim() != get_accept_key(key)) {
-      return false;
+      return Err(HandshakeFail::InvalidAcceptHeader);
     }
 
     let accepted_extensions = &response
@@ -172,16 +176,22 @@ impl ClientHandle {
     if accepted_extensions.iter().any(|accepted_extension| {
       available_extensions
         .iter()
-        .all(|available_extension| accepted_extension != available_extension)
+        .find(|extension| *extension == accepted_extension)
+        .is_none()
     }) {
-      return false;
+      return Err(HandshakeFail::UnrecognisedExtension);
     }
 
     let protocol = response.headers.get_header("Sec-WebSocket-Protocol");
-    protocol.is_none_or(|accepted_protocol| {
+    if protocol.is_some_and(|accepted_protocol| {
       available_protocols
         .iter()
-        .all(|available_protocol| accepted_protocol != available_protocol)
-    })
+        .find(|protocol| *protocol == accepted_protocol)
+        .is_none()
+    }) {
+      return Err(HandshakeFail::UnrecognisedProtocol);
+    }
+
+    Ok(())
   }
 }
