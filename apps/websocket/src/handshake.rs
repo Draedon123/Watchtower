@@ -22,7 +22,7 @@ impl Handshake {
 
     if let HttpMethod::Get = request.method {
     } else {
-      return Err(HandshakeFail::InvalidHttpMethod);
+      return Err(HandshakeFail::InvalidHttpMethod(request.method.clone()));
     };
 
     let host = request
@@ -38,7 +38,7 @@ impl Handshake {
       .unwrap_or_default();
 
     if upgrade != "websocket" {
-      return Err(HandshakeFail::InvalidUpgradeHeader);
+      return Err(HandshakeFail::InvalidUpgradeHeader(upgrade));
     };
 
     let connection = request
@@ -48,17 +48,17 @@ impl Handshake {
       .unwrap_or_default();
 
     if connection != "upgrade" {
-      return Err(HandshakeFail::InvalidConnectionHeader);
+      return Err(HandshakeFail::InvalidConnectionHeader(connection));
     };
 
     let key = request
       .headers
       .get_header("Sec-Websocket-Key")
       .cloned()
-      .ok_or(HandshakeFail::InvalidKey)?;
+      .ok_or(HandshakeFail::InvalidKey(String::new()))?;
 
     if base_64::decode(&key).len() != 16 {
-      return Err(HandshakeFail::InvalidKey);
+      return Err(HandshakeFail::InvalidKey(key));
     }
 
     let protocols: Vec<_> = request
@@ -75,8 +75,8 @@ impl Handshake {
       .headers
       .get_header("Sec-Websocket-Version")
       .map(|header| header.parse::<u8>())
-      .ok_or(HandshakeFail::InvalidVersion)?
-      .map_err(|_| HandshakeFail::InvalidVersion)?;
+      .ok_or(HandshakeFail::InvalidVersion(None))?
+      .map_err(|_| HandshakeFail::InvalidVersion(None))?;
 
     Ok(Self {
       resource_name: Self::get_resource_name(&request.uri),
@@ -109,18 +109,19 @@ impl Handshake {
 
 #[derive(Debug)]
 pub enum HandshakeFail {
-  InvalidHttpMethod,
-  InvalidStatusCode,
-  InvalidURI,
+  InvalidHttpMethod(HttpMethod),
+  InvalidStatusCode(HttpStatusCode),
+  InvalidURI(Uri),
+  // TODO: invalid host
   MissingHost,
-  InvalidUpgradeHeader,
-  InvalidConnectionHeader,
-  InvalidKey,
-  InvalidAcceptHeader,
-  InvalidVersion,
-  UnrecognisedExtension,
-  UnrecognisedProtocol,
-  SendFail,
+  InvalidUpgradeHeader(String),
+  InvalidConnectionHeader(String),
+  InvalidKey(String),
+  InvalidAcceptHeader(String),
+  InvalidVersion(Option<u16>),
+  UnrecognisedExtension(String),
+  UnrecognisedProtocol(String),
+  SendFail(Option<String>),
 }
 
 impl Error for HandshakeFail {}
@@ -128,41 +129,60 @@ impl Error for HandshakeFail {}
 impl Display for HandshakeFail {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     match self {
-      Self::InvalidHttpMethod => {
-        write!(f, "Invalid Http Method: Method must be {}", HttpMethod::Get)
-      }
-      Self::InvalidStatusCode => {
+      Self::InvalidHttpMethod(method) => {
         write!(
           f,
-          "Invalid status code. Code must be {}",
+          "Invalid Http Method \"{method}\": Method must be {}",
+          HttpMethod::Get
+        )
+      }
+      Self::InvalidStatusCode(status) => {
+        write!(
+          f,
+          "Invalid status code \"{status}\". Code must be {}",
           HttpStatusCode::Status101
         )
       }
-      Self::InvalidURI => write!(f, "Invalid URI"),
+      Self::InvalidURI(uri) => write!(f, "Invalid URI \"{uri}\""),
 
       Self::MissingHost => write!(f, "Missing \"Host\" HTTP header"),
-      Self::InvalidUpgradeHeader => write!(
+      Self::InvalidUpgradeHeader(header) => write!(
         f,
-        "Invalid \"Upgrade\" HTTP header. Header must be \"websocket\""
+        "Invalid \"Upgrade\" HTTP header \"{header}\". Header must be \"websocket\""
       ),
-      Self::InvalidConnectionHeader => write!(
+      Self::InvalidConnectionHeader(header) => write!(
         f,
-        "Invalid \"Connection\" HTTP header. Header must be \"upgrade\""
+        "Invalid \"Connection\" HTTP header \"{header}\". Header must be \"upgrade\""
       ),
-      Self::InvalidKey => write!(f, "Invalid WebSocket key"),
-      Self::InvalidAcceptHeader => write!(f, "Invalid WebSocket accept header"),
-      Self::InvalidVersion => {
-        write!(f, "Invalid WebSocket version. Version must be \"13\"")
+      Self::InvalidKey(key) => write!(f, "Invalid WebSocket key \"{key}\""),
+      Self::InvalidAcceptHeader(header) => {
+        write!(f, "Invalid WebSocket accept header \"{header}\"")
       }
-      Self::UnrecognisedExtension => {
-        write!(f, "Unrecognised extension negotiated")
+      Self::InvalidVersion(version) => match version {
+        Some(version) => {
+          write!(
+            f,
+            "Invalid WebSocket version \"{version}\". Version must be \"13\""
+          )
+        }
+        None => {
+          write!(f, "WebSocket version not specified")
+        }
+      },
+      Self::UnrecognisedExtension(extension) => {
+        write!(f, "Unrecognised extension \"{extension}\" negotiated")
       }
-      Self::UnrecognisedProtocol => {
-        write!(f, "Unrecognised protocol negotiated")
+      Self::UnrecognisedProtocol(protocol) => {
+        write!(f, "Unrecognised protocol \"{protocol}\" negotiated")
       }
-      Self::SendFail => {
-        write!(f, "Failed to send handshake response")
-      }
+      Self::SendFail(reason) => match reason {
+        Some(reason) => {
+          write!(f, "Failed to send handshake response: {reason}")
+        }
+        None => {
+          write!(f, "Failed to send handshake response")
+        }
+      },
     }
   }
 }

@@ -12,16 +12,16 @@ use websocket::{
 
 use crate::config::Config;
 
-pub async fn initiate_websocket_connection(
-  config: &Config,
-  hostname: &str,
-) -> Result<(), String> {
+pub async fn initiate_websocket_connection(config: &Config, hostname: &str) {
   let uri = match Uri::new(&format!(
     "ws://{}/machine/{hostname}/websocket",
     config.watchtower_uri.authority
   )) {
     Ok(uri) => uri,
-    Err(error) => return Err(error.to_string()),
+    Err(error) => {
+      eprintln_styled!(red_fg, "Invalid URI: {error}");
+      return;
+    }
   };
 
   let (mut websocket_handle, mut receiver) = match ClientHandle::new(
@@ -35,7 +35,15 @@ pub async fn initiate_websocket_connection(
   .await
   {
     Ok(result) => result,
-    Err(error) => return Err(error),
+    Err((error, reason)) => {
+      eprintln_styled!(red_fg, "WebSocket connection failed: {error}.");
+
+      if let Some(reason) = reason {
+        eprintln_styled!(red_fg, "Reason: {reason}")
+      };
+
+      return;
+    }
   };
 
   println_styled!(green_fg, "WebSocket connected for {hostname}");
@@ -93,8 +101,6 @@ pub async fn initiate_websocket_connection(
       }
     }
   }
-
-  Ok(())
 }
 
 async fn handle_websocket_message(

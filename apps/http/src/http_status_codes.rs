@@ -1,6 +1,6 @@
 macro_rules! define_status_codes {
   ($($code: literal => $variant: ident: $message:literal),+ $(,)?) => {
-    #[derive(Debug, PartialEq)]
+    #[derive(Debug, PartialEq, Clone)]
     pub enum HttpStatusCode {
       $($variant,)+
 

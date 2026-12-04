@@ -38,17 +38,10 @@ pub async fn run_normal(config: &Config, hostname: String) {
   let hostname_1 = hostname.clone();
   joinset.spawn(async move {
     loop {
-      if let Err(error) =
-        initiate_websocket_connection(&config_1, &hostname_1).await
-      {
-        eprintln_styled!(red_fg, "{error}");
-      };
+      initiate_websocket_connection(&config_1, &hostname_1).await;
 
       sleep(Duration::from_secs(1)).await;
-      eprintln_styled!(
-        red_fg,
-        "WebSocket disconnected. Attempting reconnection"
-      );
+      eprintln_styled!(blue_fg, "Attempting reconnection");
     }
   });
 

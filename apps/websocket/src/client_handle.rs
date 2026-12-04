@@ -24,19 +24,22 @@ pub struct ClientHandle {
 }
 
 impl ClientHandle {
+  #[allow(clippy::result_large_err)]
   pub async fn new(
     uri: Uri,
     client_id: String,
     base_headers: Option<Headers>,
-    // TODO: enum errors, not string errors
-  ) -> Result<(Self, mpsc::Receiver<Event>), String> {
+  ) -> Result<(Self, mpsc::Receiver<Event>), (HandshakeFail, Option<String>)>
+  {
     let (command_tx, command_rx) = mpsc::channel::<Command>(32);
     let (event_tx, event_rx) = mpsc::channel::<Event>(32);
 
     let stream =
       TcpStream::connect((uri.get_host(), uri.get_port().unwrap_or(80)))
         .await
-        .map_err(|error| format!("Failed to connect: {error}"))?;
+        .map_err(|error| {
+          (HandshakeFail::SendFail(Some(error.to_string())), None)
+        })?;
 
     let mut connection = HttpConnection::new(stream);
     let mut request = Request::new();
@@ -86,10 +89,14 @@ impl ClientHandle {
 
             Ok((handle, event_rx))
           }
-          Err(error) => Err(format!("Invalid handshake: {error}")),
+          Err(error) => {
+            Err((error, response.body.utf8().ok().map(|body| body.to_owned())))
+          }
         }
       }
-      Err(error) => Err(format!("Failed to send handshake: {error}")),
+      Err(error) => {
+        Err((HandshakeFail::SendFail(Some(error.to_string())), None))
+      }
     }
   }
 
@@ -148,48 +155,60 @@ impl ClientHandle {
   ) -> Result<(), HandshakeFail> {
     if let HttpStatusCode::Status101 = response.status_code {
     } else {
-      return Err(HandshakeFail::InvalidStatusCode);
+      return Err(HandshakeFail::InvalidStatusCode(
+        response.status_code.clone(),
+      ));
     }
 
     let upgrade = response.headers.get_header("Upgrade");
     if !upgrade.is_none_or(|upgrade| upgrade.eq_ignore_ascii_case("websocket"))
     {
-      return Err(HandshakeFail::InvalidUpgradeHeader);
+      return Err(HandshakeFail::InvalidUpgradeHeader(
+        upgrade.cloned().unwrap_or_default(),
+      ));
     }
 
     let connection = response.headers.get_header("Connection");
     if !connection
       .is_none_or(|connection| connection.eq_ignore_ascii_case("upgrade"))
     {
-      return Err(HandshakeFail::InvalidConnectionHeader);
+      return Err(HandshakeFail::InvalidConnectionHeader(
+        connection.cloned().unwrap_or_default(),
+      ));
     }
 
     let accept = response.headers.get_header("Sec-WebSocket-Accept");
     if accept.is_none_or(|accept| accept.trim() != get_accept_key(key)) {
-      return Err(HandshakeFail::InvalidAcceptHeader);
+      return Err(HandshakeFail::InvalidAcceptHeader(
+        accept.cloned().unwrap_or_default(),
+      ));
     }
 
     let accepted_extensions = &response
       .headers
       .get_headers("Sec-WebSocket-Extensions")
       .unwrap_or_default();
-    if accepted_extensions.iter().any(|accepted_extension| {
-      available_extensions
-        .iter()
-        .find(|extension| *extension == accepted_extension)
-        .is_none()
-    }) {
-      return Err(HandshakeFail::UnrecognisedExtension);
+    let unrecognised_extension =
+      accepted_extensions.iter().find(|accepted_extension| {
+        available_extensions
+          .iter()
+          .find(|extension| *extension == *accepted_extension)
+          .is_none()
+      });
+
+    if let Some(extension) = unrecognised_extension {
+      return Err(HandshakeFail::UnrecognisedExtension(extension.clone()));
     }
 
     let protocol = response.headers.get_header("Sec-WebSocket-Protocol");
-    if protocol.is_some_and(|accepted_protocol| {
+    let unrecognised_protocol = protocol.and_then(|accepted_protocol| {
       available_protocols
         .iter()
         .find(|protocol| *protocol == accepted_protocol)
-        .is_none()
-    }) {
-      return Err(HandshakeFail::UnrecognisedProtocol);
+    });
+
+    if let Some(protocol) = unrecognised_protocol {
+      return Err(HandshakeFail::UnrecognisedProtocol(protocol.clone()));
     }
 
     Ok(())

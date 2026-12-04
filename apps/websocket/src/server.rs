@@ -310,7 +310,11 @@ impl Server {
         connection
           .send_response(&mut response)
           .await
-          .map_err(|_| WsError::HandshakeFail(HandshakeFail::SendFail))?;
+          .map_err(|error| {
+            WsError::HandshakeFail(HandshakeFail::SendFail(Some(
+              error.to_string(),
+            )))
+          })?;
 
         let mut client = ServerClient::new(
           connection.into_stream(),

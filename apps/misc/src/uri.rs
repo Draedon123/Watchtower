@@ -1,4 +1,4 @@
-use std::fmt::Display;
+use std::{error::Error, fmt::Display};
 
 use regex::{Match, regex};
 
@@ -13,6 +13,8 @@ pub struct Uri {
 
 #[derive(Debug)]
 pub struct UriParseError;
+
+impl Error for UriParseError {}
 
 impl Display for UriParseError {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
