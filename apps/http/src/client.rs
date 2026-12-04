@@ -11,6 +11,8 @@ use crate::{
   response::Response,
 };
 
+const DEFAULT_HTTP_PORT: u16 = 80;
+
 pub struct Client {
   pub default_headers: Headers,
 
@@ -36,10 +38,10 @@ impl Client {
     headers: Option<Headers>,
   ) -> Result<Request, ClientError> {
     if uri.scheme != "http" {
-      unimplemented!("Unrecognised scheme \"{}\"", uri.scheme);
+      return Err(ClientError::UnrecognisedScheme);
     };
 
-    let port = uri.get_port().unwrap_or(80);
+    let port = uri.get_port().unwrap_or(DEFAULT_HTTP_PORT);
 
     if self.host != uri.get_host() || self.port != port {
       let stream = TcpStream::connect((uri.get_host(), port))
@@ -68,30 +70,15 @@ impl Client {
     Ok(request)
   }
 
-  pub async fn send_request(
-    &mut self,
-    request: &mut Request,
-  ) -> Result<Response, ClientError> {
-    match self.connection.as_mut() {
-      Some(connection) => Ok(
-        connection
-          .send_request(request)
-          .await
-          .map_err(ClientError::RequestError)?,
-      ),
-      None => Err(ClientError::Disconnected),
-    }
-  }
-
   /// Does not wait for or read response
-  pub async fn send_request_rude(
+  pub async fn request_rude(
     &mut self,
     request: &mut Request,
   ) -> Result<(), ClientError> {
     match self.connection.as_mut() {
       Some(connection) => Ok(
         connection
-          .send_request_rude(request)
+          .request_rude(request)
           .await
           .map_err(ClientError::RequestError)?,
       ),
@@ -99,14 +86,14 @@ impl Client {
     }
   }
 
-  pub async fn send_response(
+  pub async fn respond(
     &mut self,
     response: &mut Response,
   ) -> Result<(), ClientError> {
     match self.connection.as_mut() {
       Some(connection) => Ok(
         connection
-          .send_response(response)
+          .respond(response)
           .await
           .map_err(ClientError::ResponseError)?,
       ),
@@ -128,7 +115,7 @@ impl Client {
   }
 
   pub async fn try_reconnect_once(&mut self) -> Result<(), ClientError> {
-    let stream = TcpStream::connect((&self.host[..], self.port))
+    let stream = TcpStream::connect((&self.host as &str, self.port))
       .await
       .map_err(ClientError::ConnectionError)?;
     self.connection = Some(HttpConnection::new(stream));
@@ -149,6 +136,7 @@ pub enum ClientError {
   Disconnected,
   RequestError(RequestError),
   ResponseError(std::io::Error),
+  UnrecognisedScheme,
 }
 
 impl Error for ClientError {}
@@ -162,6 +150,7 @@ impl Display for ClientError {
       Self::ResponseError(error) => {
         write!(f, "Failed to send response: {error}")
       }
+      Self::UnrecognisedScheme => write!(f, "Unrecognised URI scheme"),
     }
   }
 }

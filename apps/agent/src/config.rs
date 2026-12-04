@@ -1,7 +1,6 @@
 use std::{env, fs, path::PathBuf};
 
-use config_parser::parse_args;
-use misc::uri::Uri;
+use misc::{parse_args, uri::Uri};
 
 #[derive(Clone)]
 pub enum RunMode {
@@ -27,18 +26,26 @@ impl Config {
       .cloned()
       .unwrap_or(String::from("http://127.0.0.1:9824"));
 
-    if !watchtower_address.starts_with("http://") {
+    if !watchtower_address.starts_with("http://")
+      && !watchtower_address.starts_with("https://")
+    {
       println!("Automatically appending \"http://\" to watchtower address");
       watchtower_address = format!("http://{watchtower_address}");
     }
 
-    let password = arguments.get("password").cloned().unwrap_or(String::new());
+    let password = arguments.get("password").cloned().unwrap_or_default();
 
     let file_root = arguments
       .get("file-root")
       .cloned()
-      .map(|root| fs::canonicalize(PathBuf::from(root)).unwrap())
-      .unwrap_or_else(|| env::current_dir().unwrap());
+      .map(|root| {
+        fs::canonicalize(PathBuf::from(root))
+          .expect("File root should be a valid path")
+      })
+      .unwrap_or_else(|| {
+        env::current_dir()
+          .expect("Current working directory should be accessible")
+      });
 
     if !file_root.exists() {
       panic!(

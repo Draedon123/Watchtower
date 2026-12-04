@@ -1,9 +1,12 @@
 pub mod config;
-pub mod help;
 pub mod system;
 pub mod test;
 pub mod watchtower_bridge;
 
-pub use run_normal::run_normal;
+mod help;
 mod run_normal;
-pub mod websocket;
+mod websocket;
+
+pub use help::display_help_message;
+pub use run_normal::run_normal;
+pub use websocket::initiate_websocket_connection;

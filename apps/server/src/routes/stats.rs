@@ -36,7 +36,7 @@ pub fn machine_stats(
       data
         .list_machines()
         .iter()
-        .map(|machine| &machine[..])
+        .map(|machine| machine as &str)
         .collect()
     } else {
       body.lines().collect()

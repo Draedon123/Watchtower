@@ -4,6 +4,8 @@ use watchtower_server::data::DataEntry;
 
 use crate::watchtower_bridge::Bridge;
 
+pub const KEY: &str = "cpu_usage";
+
 pub struct CpuUsage {
   last_total: u64,
   last_idle: u64,
@@ -56,11 +58,12 @@ impl CpuUsage {
 }
 
 impl Bridge for CpuUsage {
-  fn get_data(&mut self) -> Result<(String, DataEntry), Box<dyn Error>> {
-    Ok((
-      String::from("cpu_usage"),
-      DataEntry::from(self.get_usage()?),
-    ))
+  fn get_data(&mut self) -> Result<DataEntry, Box<dyn Error>> {
+    Ok(DataEntry::from(self.get_usage()?))
+  }
+
+  fn key(&self) -> &'static str {
+    KEY
   }
 }
 

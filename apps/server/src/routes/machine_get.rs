@@ -39,6 +39,7 @@ pub fn machine_get(
         Err(error) => {
           response.status_code = error.get_http_error_code();
           response.body = Body::from(error.to_string());
+
           return RouteResult::Respond(connection);
         }
       }

@@ -65,7 +65,7 @@ impl Body {
 
   pub fn utf8(&self) -> Result<&str, String> {
     match self {
-      Self::Text(content) => Ok(&content[..]),
+      Self::Text(content) => Ok(content),
       Self::Binary(content) => std::str::from_utf8(content).map_err(|error| {
         format!("Failed to convert binary data to utf8: {error}")
       }),
@@ -101,5 +101,11 @@ impl From<&str> for Body {
 impl From<Vec<u8>> for Body {
   fn from(value: Vec<u8>) -> Self {
     Self::Binary(value)
+  }
+}
+
+impl From<&[u8]> for Body {
+  fn from(value: &[u8]) -> Self {
+    Self::Binary(Vec::from(value))
   }
 }

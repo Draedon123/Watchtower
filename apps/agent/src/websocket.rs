@@ -19,34 +19,33 @@ pub async fn initiate_websocket_connection(config: &Config, hostname: &str) {
   )) {
     Ok(uri) => uri,
     Err(error) => {
-      eprintln_styled!(red_fg, "Invalid URI: {error}");
+      eprintln_styled!(rg_red, "Invalid URI: {error}");
       return;
     }
   };
 
-  let (mut websocket_handle, mut receiver) = match ClientHandle::new(
-    uri,
-    hostname.to_owned(),
-    Some(Headers::from(vec![(
-      "Authorization",
-      &config.password as &str,
-    )])),
-  )
-  .await
-  {
-    Ok(result) => result,
-    Err((error, reason)) => {
-      eprintln_styled!(red_fg, "WebSocket connection failed: {error}.");
+  let base_headers =
+    Headers::from(vec![("Authorization", &config.password as &str)]);
 
-      if let Some(reason) = reason {
-        eprintln_styled!(red_fg, "Reason: {reason}")
-      };
+  let (mut websocket_handle, mut receiver) =
+    match ClientHandle::new(uri, hostname.to_owned(), Some(base_headers)).await
+    {
+      Ok(result) => result,
+      Err((error, reason)) => {
+        eprintln_styled!(
+          rg_red,
+          "WebSocket connection for {hostname} failed: {error}."
+        );
 
-      return;
-    }
-  };
+        if let Some(reason) = reason {
+          eprintln_styled!(rg_red, "Reason: {reason}")
+        };
 
-  println_styled!(green_fg, "WebSocket connected for {hostname}");
+        return;
+      }
+    };
+
+  println_styled!(fg_green, "WebSocket connected for {hostname}");
 
   let mut missed_pongs = 0;
 
@@ -68,14 +67,14 @@ pub async fn initiate_websocket_connection(config: &Config, hostname: &str) {
             };
 
             if let Err(error) = result {
-              eprintln_styled!(red_fg, "{}", error);
+              eprintln_styled!(rg_red, "{hostname} WebSocket error: {error}");
 
               break;
             }
           },
           None => {
             if let Err(error) = websocket_handle.close(None).await {
-              eprintln_styled!(red_fg, "Failed to close connection: {}", error);
+              eprintln_styled!(rg_red, "Failed to close WebSocket connection for {hostname}: {error}");
             };
 
             break;
@@ -85,15 +84,15 @@ pub async fn initiate_websocket_connection(config: &Config, hostname: &str) {
 
       _ = sleep(Duration::from_secs(1)) => {
         if let Err(error) = websocket_handle.ping(None).await {
-          eprintln_styled!(red_fg, "Failed to send ping: {error}");
+          eprintln_styled!(rg_red, "{hostname} failed to send ping: {error}");
         };
 
         missed_pongs += 1;
 
         if missed_pongs >= 3 {
-          eprintln_styled!(red_fg, "Missed 3 pongs. Closing");
+          eprintln_styled!(rg_red, "Missed 3 pongs. Closing {hostname}'s WebSocket connection");
           if let Err(error) = websocket_handle.close(Some((WsStatusCode::Normal, Some(String::from("Found no response for three consecutive pings"))))).await {
-            eprintln_styled!(red_fg, "Failed to close connection: {error}");
+            eprintln_styled!(rg_red, "Failed to close {hostname}'s WebSocket connection: {error}");
           };
 
           break;
@@ -148,21 +147,21 @@ async fn handle_list_directory(
             .map_err(|error| error.to_string())
         } else {
           match fs::read_dir(path) {
-            Ok(iter) => {
-              let concatenated = iter
+            Ok(dir_iter) => {
+              let concatenated = dir_iter
                 .filter_map(|entry| {
                   entry.ok().and_then(|entry| {
                     let path = entry.path();
-                    Some(format!(
-                      "{}\n{}\n{}",
-                      if path.is_dir() { "dir" } else { "file" },
-                      path
-                        .trim_prefix(file_root)
-                        .parent()
-                        .map(|parent| parent.display())
-                        .unwrap_or(Path::new("./").display()),
-                      path.file_name()?.display(),
-                    ))
+
+                    let entry_type = if path.is_dir() { "dir" } else { "file" };
+                    let parent = path
+                      .trim_prefix(file_root)
+                      .parent()
+                      .map(|parent| parent.display())
+                      .unwrap_or(Path::new("./").display());
+                    let file_name = path.file_name()?.display();
+
+                    Some(format!("{entry_type}\n{parent}\n{file_name}",))
                   })
                 })
                 .collect::<Vec<_>>()

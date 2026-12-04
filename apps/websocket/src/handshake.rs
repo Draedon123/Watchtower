@@ -64,12 +64,18 @@ impl Handshake {
     let protocols: Vec<_> = request
       .headers
       .get_headers("Sec-Websocket-Protocol")
-      .unwrap_or_default();
+      .unwrap_or_default()
+      .iter()
+      .map(|protocol| (*protocol).to_owned())
+      .collect();
     // TODO: extract into struct and handle parameters properly
     let extensions: Vec<_> = request
       .headers
       .get_headers("Sec-Websocket-Extensions")
-      .unwrap_or_default();
+      .unwrap_or_default()
+      .iter()
+      .map(|extension| (*extension).to_owned())
+      .collect();
 
     let version = request
       .headers

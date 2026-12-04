@@ -102,7 +102,7 @@ impl Server {
 
     loop {
       let http_request = match Request::read_from_buffer(
-        http_connection.get_reader(),
+        http_connection.get_mut_reader(),
       )
       .await
       {
@@ -170,9 +170,7 @@ impl Server {
             RouteResult::Respond(connection) => {
               http_connection = connection;
 
-              if let Err(error) =
-                http_connection.send_response(&mut response).await
-              {
+              if let Err(error) = http_connection.respond(&mut response).await {
                 eprintln!(
                   "Failed to serve {} route \"{}\": {error}",
                   request.http_request.method, request.http_request.uri.path
@@ -191,8 +189,7 @@ impl Server {
 
           response.status_code =
             http::http_status_codes::HttpStatusCode::Status404;
-          if let Err(error) = http_connection.send_response(&mut response).await
-          {
+          if let Err(error) = http_connection.respond(&mut response).await {
             eprintln!(
               "Failed to send 404 for {request_method} request for route {request_path}: {error}"
             );

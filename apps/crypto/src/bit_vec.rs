@@ -94,29 +94,29 @@ pub struct BitVec<'a> {
 }
 
 impl<'a> BitVec<'a> {
-  pub fn from_bytes(bits: &'a [u8]) -> Self {
-    let bit_length = bits.len() * U8_BITS;
+  pub fn from_bytes(bytes: &'a [u8]) -> Self {
+    let bit_length = bytes.len() * U8_BITS;
 
     Self {
-      bits: SplitSlice::new(bits, Vec::new()),
+      bits: SplitSlice::new(bytes, Vec::new()),
       length: bit_length,
     }
   }
 
-  pub fn from_bytes_mut(bits: &'a mut [u8]) -> Self {
-    let bit_length = bits.len() * U8_BITS;
+  pub fn from_bytes_mut(bytes: &'a mut [u8]) -> Self {
+    let bit_length = bytes.len() * U8_BITS;
 
     Self {
-      bits: SplitSlice::new(&[], Vec::from(bits)),
+      bits: SplitSlice::new(&[], Vec::from(bytes)),
       length: bit_length,
     }
   }
 
-  pub fn from_split_slice(slice: SplitSlice<'a>) -> Self {
-    let bit_length = slice.len() * U8_BITS;
+  pub fn from_split_slice(split_slice: SplitSlice<'a>) -> Self {
+    let bit_length = split_slice.len() * U8_BITS;
 
     Self {
-      bits: slice,
+      bits: split_slice,
       length: bit_length,
     }
   }
@@ -247,8 +247,8 @@ impl<'a> BitVec<'a> {
     bits.div_ceil(U8_BITS)
   }
 
-  pub fn into_vec(self) -> Vec<u8> {
-    self.bits.into_vec()
+  pub fn as_vec(&self) -> Vec<u8> {
+    self.bits.as_vec()
   }
 }
 

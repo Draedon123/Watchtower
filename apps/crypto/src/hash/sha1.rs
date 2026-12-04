@@ -1,5 +1,9 @@
 use crate::{base_64, bit_vec::BitVec};
 
+const U64_BITS: usize = u64::BITS as usize;
+const U32_BITS: usize = u32::BITS as usize;
+const U8_BITS: usize = u8::BITS as usize;
+
 const INITIAL_HASH: [u32; 5] =
   [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0];
 
@@ -10,7 +14,7 @@ struct Message<'a> {
 
 impl<'a> Message<'a> {
   pub fn from_bytes(bytes: &'a [u8]) -> Self {
-    let len = bytes.len() * 8;
+    let len = bytes.len() * U8_BITS;
     let bits = BitVec::from_bytes(bytes);
 
     Self { len, bits }
@@ -56,12 +60,10 @@ fn k(t: usize) -> u32 {
 fn pad(message: &mut Message) {
   let padding = (447 + 512 - (message.len % 512)) % 512;
 
-  message
-    .bits
-    .resize(message.len + padding + 1 + u64::BITS as usize);
+  message.bits.resize(message.len + padding + 1 + U64_BITS);
   message.bits.set(message.len, true);
   message.bits.set_u64_be_aligned(
-    (message.bits.len() - u64::BITS as usize) / u8::BITS as usize,
+    (message.bits.len() - U64_BITS) / U8_BITS,
     message.len as u64,
   );
 }
@@ -84,7 +86,7 @@ impl Sha1 {
         w[t] = if t <= 15 {
           message
             .bits
-            .get_u32_be_aligned((u32::BITS / u8::BITS) as usize * (i * 16 + t))
+            .get_u32_be_aligned((U32_BITS / U8_BITS) * (i * 16 + t))
             .unwrap()
         } else {
           (w[t - 3] ^ w[t - 8] ^ w[t - 14] ^ w[t - 16]).rotate_left(1)

@@ -21,8 +21,7 @@ pub fn list_directory(
     let machine = request
       .slugs
       .get("machine")
-      .expect("[machine] slug is present in route path")
-      .clone();
+      .expect("[machine] slug is present in route path");
 
     let directory = request.http_request.body.utf8();
 
@@ -36,7 +35,7 @@ pub fn list_directory(
 
     let directory = directory.expect("Err variant already checked");
 
-    if !data.read().await.contains_machine(&machine) {
+    if !data.read().await.contains_machine(machine) {
       response.status_code = HttpStatusCode::Status400;
       response.body = Body::from("Machine not found");
 
@@ -55,7 +54,7 @@ pub fn list_directory(
       };
 
     if let Err(error) = ws_server_handle
-      .send_text(machine, format!("list_directory\n{directory}"))
+      .send_text(machine.clone(), format!("list_directory\n{directory}"))
       .await
     {
       response.status_code = HttpStatusCode::Status400;
@@ -77,7 +76,7 @@ pub fn list_directory(
           }
           None => {
             response.status_code = HttpStatusCode::Status500;
-            response.body = Body::from("Internal server error");
+            response.body = Body::from(response.status_code.get_message());
 
             return RouteResult::Respond(connection);
           }

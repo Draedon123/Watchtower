@@ -1,4 +1,4 @@
-use config_parser::parse_args;
+use misc::parse_args;
 
 const DEFAULT_PORT: u16 = 9824;
 
@@ -27,7 +27,7 @@ impl Config {
       None => DEFAULT_PORT,
     };
 
-    let password = arguments.get("password").cloned().unwrap_or(String::new());
+    let password = arguments.get("password").cloned().unwrap_or_default();
 
     let mode = if flags.contains("h") {
       RunMode::Help

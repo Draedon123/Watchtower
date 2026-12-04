@@ -35,10 +35,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "config_parser"
-version = "0.1.0"
-
-[[package]]
 name = "cpufeatures"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -346,7 +342,6 @@ checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
 name = "watchtower-agent"
 version = "0.1.0"
 dependencies = [
- "config_parser",
  "futures",
  "http",
  "misc",
@@ -360,7 +355,6 @@ dependencies = [
 name = "watchtower-server"
 version = "0.1.0"
 dependencies = [
- "config_parser",
  "http",
  "misc",
  "tokio",

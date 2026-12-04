@@ -54,12 +54,12 @@ impl Frame {
 
         Self::mask_payload(&mut self.payload, mask);
 
-        let mut buffer = buffer.into_vec();
+        let mut buffer = buffer.as_vec();
         buffer.extend_from_slice(&self.payload);
         buffer
       }
       None => {
-        let mut buffer = buffer.into_vec();
+        let mut buffer = buffer.as_vec();
         buffer.extend_from_slice(&self.payload);
         buffer
       }

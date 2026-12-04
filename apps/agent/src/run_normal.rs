@@ -2,25 +2,22 @@ use std::time::Duration;
 
 use http::{client::Client, header::Headers};
 use misc::{eprintln_styled, println_styled, styled_strings::IntoStyled};
-use tokio::{
-  task::JoinSet,
-  time::{self, sleep},
-};
+use tokio::time::sleep;
 
 use crate::{
   config::Config,
+  initiate_websocket_connection,
   system::{cpu_usage::CpuUsage, memory::Memory, register::loop_register},
   watchtower_bridge::{Bridge, send_to_watchtower},
-  websocket::initiate_websocket_connection,
 };
 
 pub async fn run_normal(config: &Config, hostname: String) {
   println_styled!(
-    blue_bg.fg_bright,
+    bg_blue.fg_bright,
     "File root is set to {:?}",
     config.file_root
   );
-  println_styled!(blue_fg, "Connecting to server on {}", config.watchtower_uri);
+  println_styled!(fg_blue, "Connecting to server on {}", config.watchtower_uri);
 
   let mut client = Client::new();
   let headers = Headers::from(vec![
@@ -32,26 +29,21 @@ pub async fn run_normal(config: &Config, hostname: String) {
 
   loop_register(config, &mut client, &hostname).await;
 
-  let mut joinset = JoinSet::<()>::new();
-
   let config_1 = config.clone();
   let hostname_1 = hostname.clone();
-  joinset.spawn(async move {
+  tokio::spawn(async move {
     loop {
       initiate_websocket_connection(&config_1, &hostname_1).await;
 
       sleep(Duration::from_secs(1)).await;
-      eprintln_styled!(blue_fg, "Attempting reconnection");
+      eprintln_styled!(fg_blue, "Attempting reconnection");
     }
   });
 
   let config_2 = config.clone();
   let hostname_2 = hostname.clone();
-  joinset.spawn(async move {
-    report_to_watchtower(&mut client, &config_2, &hostname_2).await;
-  });
 
-  joinset.join_all().await;
+  report_to_watchtower(&mut client, &config_2, &hostname_2).await;
 }
 
 /// Loops indefinitely
@@ -73,17 +65,17 @@ async fn report_to_watchtower(
   ];
 
   loop {
-    sleep(time::Duration::from_millis(1000)).await;
+    sleep(Duration::from_millis(1000)).await;
 
     if let Err(error) =
       send_to_watchtower(&mut statistics, client, config, hostname).await
     {
-      eprintln_styled!(red_fg, "{error}");
-      println_styled!(blue_fg, "Attempting reconnection");
+      eprintln_styled!(rg_red, "{error}");
+      println_styled!(fg_blue, "Attempting reconnection");
 
       match client.try_reconnect_once().await {
-        Ok(_) => println_styled!(green_fg, "Reconnected"),
-        Err(error) => eprintln_styled!(red_fg, "{error}"),
+        Ok(_) => println_styled!(fg_green, "Reconnected"),
+        Err(error) => eprintln_styled!(rg_red, "{error}"),
       };
     };
   }

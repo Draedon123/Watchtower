@@ -57,9 +57,14 @@ impl ServerClient {
             Ok(frame) => {
               self.send_frame(frame).await;
             }
-            // TODO: differentiate between "successful failures"
             Err(error) => {
-              eprintln!("Received invalid frame from client: {error}");
+              match error {
+                FrameError::ReachedBufferEOF => {},
+                _ => {
+                  eprintln!("Received invalid frame from client: {error}");
+                }
+              };
+
               break;
             }
           }

@@ -74,7 +74,7 @@ pub fn decode(encoded: &str) -> Vec<u8> {
     output.set_bits(i * 6, sextet << 2, 6);
   }
 
-  let mut output = output.into_vec();
+  let mut output = output.as_vec();
 
   output.truncate(output_length);
 

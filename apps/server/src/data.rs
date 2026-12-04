@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::error::Error;
+use std::fmt::Display;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use http::http_status_codes::HttpStatusCode;
@@ -116,7 +117,7 @@ pub enum DataResultError {
 
 impl Error for DataResultError {}
 
-impl std::fmt::Display for DataResultError {
+impl Display for DataResultError {
   fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     match self {
       DataResultError::KeyNotFound(key) => write!(f, "Key \"{key}\" not found"),
@@ -132,7 +133,7 @@ impl std::fmt::Display for DataResultError {
 
 impl DataResultError {
   pub fn get_http_error_code(&self) -> HttpStatusCode {
-    match *self {
+    match self {
       MachineNotFound(_) | KeyNotFound(_) => HttpStatusCode::Status404,
       // TODO: return entire vector and update status code
       NoValuesError(_) => HttpStatusCode::Status404,
@@ -212,7 +213,7 @@ impl Data {
         .get(machine)
         .ok_or(DataResultError::MachineNotFound(machine.to_owned()))?
         .keys()
-        .map(|string| &string[..])
+        .map(|string| string as &str)
         .collect(),
     )
   }

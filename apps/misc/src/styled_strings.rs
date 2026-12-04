@@ -3,24 +3,14 @@ use std::fmt::Display;
 #[macro_export]
 macro_rules! println_styled {
   ($($methods: ident).+, $($arg:tt)*) => {
-      println!(
-          "{}",
-          format!($($arg)*)
-              .styled()
-              $(.$methods())+
-      )
+    println!("{}", format!($($arg)*).styled()$(.$methods())+)
   };
 }
 
 #[macro_export]
 macro_rules! eprintln_styled {
   ($($methods: ident).+, $($arg:tt)*) => {
-      eprintln!(
-          "{}",
-          format!($($arg)*)
-              .styled()
-              $(.$methods())+
-      )
+    eprintln!("{}", format!($($arg)*).styled()$(.$methods())+)
   };
 }
 
@@ -104,67 +94,67 @@ impl StyledString {
     self
   }
 
-  pub fn black_fg(&mut self) -> &mut Self {
+  pub fn fg_black(&mut self) -> &mut Self {
     self.set_fg(BaseColour::Black)
   }
 
-  pub fn red_fg(&mut self) -> &mut Self {
+  pub fn rg_red(&mut self) -> &mut Self {
     self.set_fg(BaseColour::Red)
   }
 
-  pub fn green_fg(&mut self) -> &mut Self {
+  pub fn fg_green(&mut self) -> &mut Self {
     self.set_fg(BaseColour::Green)
   }
 
-  pub fn yellow_fg(&mut self) -> &mut Self {
+  pub fn fg_yellow(&mut self) -> &mut Self {
     self.set_fg(BaseColour::Yellow)
   }
 
-  pub fn blue_fg(&mut self) -> &mut Self {
+  pub fn fg_blue(&mut self) -> &mut Self {
     self.set_fg(BaseColour::Blue)
   }
 
-  pub fn magenta_fg(&mut self) -> &mut Self {
+  pub fn fg_magenta(&mut self) -> &mut Self {
     self.set_fg(BaseColour::Magenta)
   }
 
-  pub fn cyan_fg(&mut self) -> &mut Self {
+  pub fn fg_cyan(&mut self) -> &mut Self {
     self.set_fg(BaseColour::Cyan)
   }
 
-  pub fn white_fg(&mut self) -> &mut Self {
+  pub fn fg_white(&mut self) -> &mut Self {
     self.set_fg(BaseColour::White)
   }
 
-  pub fn black_bg(&mut self) -> &mut Self {
+  pub fn bg_black(&mut self) -> &mut Self {
     self.set_bg(BaseColour::Black)
   }
 
-  pub fn red_bg(&mut self) -> &mut Self {
+  pub fn bg_red(&mut self) -> &mut Self {
     self.set_bg(BaseColour::Red)
   }
 
-  pub fn green_bg(&mut self) -> &mut Self {
+  pub fn bg_green(&mut self) -> &mut Self {
     self.set_bg(BaseColour::Green)
   }
 
-  pub fn yellow_bg(&mut self) -> &mut Self {
+  pub fn bg_yellow(&mut self) -> &mut Self {
     self.set_bg(BaseColour::Yellow)
   }
 
-  pub fn blue_bg(&mut self) -> &mut Self {
+  pub fn bg_blue(&mut self) -> &mut Self {
     self.set_bg(BaseColour::Blue)
   }
 
-  pub fn magenta_bg(&mut self) -> &mut Self {
+  pub fn bg_magenta(&mut self) -> &mut Self {
     self.set_bg(BaseColour::Magenta)
   }
 
-  pub fn cyan_bg(&mut self) -> &mut Self {
+  pub fn bg_cyan(&mut self) -> &mut Self {
     self.set_bg(BaseColour::Cyan)
   }
 
-  pub fn white_bg(&mut self) -> &mut Self {
+  pub fn bg_white(&mut self) -> &mut Self {
     self.set_bg(BaseColour::White)
   }
 
@@ -296,58 +286,62 @@ pub enum BaseColour {
 impl BaseColour {
   fn as_ansi_fg_normal(&self) -> String {
     match self {
-      Self::Black => String::from("30"),
-      Self::Red => String::from("31"),
-      Self::Green => String::from("32"),
-      Self::Yellow => String::from("33"),
-      Self::Blue => String::from("34"),
-      Self::Magenta => String::from("35"),
-      Self::Cyan => String::from("36"),
-      Self::White => String::from("37"),
-      Self::Default => String::from("39"),
+      Self::Black => "30",
+      Self::Red => "31",
+      Self::Green => "32",
+      Self::Yellow => "33",
+      Self::Blue => "34",
+      Self::Magenta => "35",
+      Self::Cyan => "36",
+      Self::White => "37",
+      Self::Default => "39",
     }
+    .to_owned()
   }
 
   fn as_ansi_bg_normal(&self) -> String {
     match self {
-      Self::Black => String::from("40"),
-      Self::Red => String::from("41"),
-      Self::Green => String::from("42"),
-      Self::Yellow => String::from("43"),
-      Self::Blue => String::from("44"),
-      Self::Magenta => String::from("45"),
-      Self::Cyan => String::from("46"),
-      Self::White => String::from("47"),
-      Self::Default => String::from("49"),
+      Self::Black => "40",
+      Self::Red => "41",
+      Self::Green => "42",
+      Self::Yellow => "43",
+      Self::Blue => "44",
+      Self::Magenta => "45",
+      Self::Cyan => "46",
+      Self::White => "47",
+      Self::Default => "49",
     }
+    .to_owned()
   }
 
   fn as_ansi_fg_bright(&self) -> String {
     match self {
-      Self::Black => String::from("90"),
-      Self::Red => String::from("91"),
-      Self::Green => String::from("92"),
-      Self::Yellow => String::from("93"),
-      Self::Blue => String::from("94"),
-      Self::Magenta => String::from("95"),
-      Self::Cyan => String::from("96"),
-      Self::White => String::from("97"),
-      Self::Default => String::from("99"),
+      Self::Black => "90",
+      Self::Red => "91",
+      Self::Green => "92",
+      Self::Yellow => "93",
+      Self::Blue => "94",
+      Self::Magenta => "95",
+      Self::Cyan => "96",
+      Self::White => "97",
+      Self::Default => "99",
     }
+    .to_owned()
   }
 
   fn as_ansi_bg_bright(&self) -> String {
     match self {
-      Self::Black => String::from("100"),
-      Self::Red => String::from("101"),
-      Self::Green => String::from("102"),
-      Self::Yellow => String::from("103"),
-      Self::Blue => String::from("104"),
-      Self::Magenta => String::from("105"),
-      Self::Cyan => String::from("106"),
-      Self::White => String::from("107"),
-      Self::Default => String::from("109"),
+      Self::Black => "100",
+      Self::Red => "101",
+      Self::Green => "102",
+      Self::Yellow => "103",
+      Self::Blue => "104",
+      Self::Magenta => "105",
+      Self::Cyan => "106",
+      Self::White => "107",
+      Self::Default => "109",
     }
+    .to_owned()
   }
 
   fn reset_ansi() -> String {
@@ -360,47 +354,47 @@ mod tests {
   use super::*;
 
   macro_rules! format_print {
-      ($($arg:tt)*) => {
-        {
-          println!($($arg)*);
-          format!($($arg)*)
-        }
-      };
+    ($($arg:tt)*) => {
+      {
+        println!($($arg)*);
+        format!($($arg)*)
+      }
+    };
   }
 
   #[test]
   fn test_fg_normal() {
     println!();
     assert_eq!(
-      format_print!("{}", "Black fg normal".styled().black_fg()),
+      format_print!("{}", "Black fg normal".styled().fg_black()),
       "\x1b[30mBlack fg normal\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Red fg normal".styled().red_fg()),
+      format_print!("{}", "Red fg normal".styled().rg_red()),
       "\x1b[31mRed fg normal\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Green fg normal".styled().green_fg()),
+      format_print!("{}", "Green fg normal".styled().fg_green()),
       "\x1b[32mGreen fg normal\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Yellow fg normal".styled().yellow_fg()),
+      format_print!("{}", "Yellow fg normal".styled().fg_yellow()),
       "\x1b[33mYellow fg normal\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Blue fg normal".styled().blue_fg()),
+      format_print!("{}", "Blue fg normal".styled().fg_blue()),
       "\x1b[34mBlue fg normal\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Magenta fg normal".styled().magenta_fg()),
+      format_print!("{}", "Magenta fg normal".styled().fg_magenta()),
       "\x1b[35mMagenta fg normal\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Cyan fg normal".styled().cyan_fg()),
+      format_print!("{}", "Cyan fg normal".styled().fg_cyan()),
       "\x1b[36mCyan fg normal\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "White fg normal".styled().white_fg()),
+      format_print!("{}", "White fg normal".styled().fg_white()),
       "\x1b[37mWhite fg normal\x1b[0m"
     );
   }
@@ -409,35 +403,35 @@ mod tests {
   fn test_bg_normal() {
     println!();
     assert_eq!(
-      format_print!("{}", "Black bg normal".styled().black_bg()),
+      format_print!("{}", "Black bg normal".styled().bg_black()),
       "\x1b[40mBlack bg normal\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Red bg normal".styled().red_bg()),
+      format_print!("{}", "Red bg normal".styled().bg_red()),
       "\x1b[41mRed bg normal\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Green bg normal".styled().green_bg()),
+      format_print!("{}", "Green bg normal".styled().bg_green()),
       "\x1b[42mGreen bg normal\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Yellow bg normal".styled().yellow_bg()),
+      format_print!("{}", "Yellow bg normal".styled().bg_yellow()),
       "\x1b[43mYellow bg normal\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Blue bg normal".styled().blue_bg()),
+      format_print!("{}", "Blue bg normal".styled().bg_blue()),
       "\x1b[44mBlue bg normal\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Magenta bg normal".styled().magenta_bg()),
+      format_print!("{}", "Magenta bg normal".styled().bg_magenta()),
       "\x1b[45mMagenta bg normal\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Cyan bg normal".styled().cyan_bg()),
+      format_print!("{}", "Cyan bg normal".styled().bg_cyan()),
       "\x1b[46mCyan bg normal\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "White bg normal".styled().white_bg()),
+      format_print!("{}", "White bg normal".styled().bg_white()),
       "\x1b[47mWhite bg normal\x1b[0m"
     );
   }
@@ -446,38 +440,38 @@ mod tests {
   fn test_fg_bright() {
     println!();
     assert_eq!(
-      format_print!("{}", "Black fg bright".styled().black_fg().fg_bright()),
+      format_print!("{}", "Black fg bright".styled().fg_black().fg_bright()),
       "\x1b[90mBlack fg bright\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Red fg bright".styled().red_fg().fg_bright()),
+      format_print!("{}", "Red fg bright".styled().rg_red().fg_bright()),
       "\x1b[91mRed fg bright\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Green fg bright".styled().green_fg().fg_bright()),
+      format_print!("{}", "Green fg bright".styled().fg_green().fg_bright()),
       "\x1b[92mGreen fg bright\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Yellow fg bright".styled().yellow_fg().fg_bright()),
+      format_print!("{}", "Yellow fg bright".styled().fg_yellow().fg_bright()),
       "\x1b[93mYellow fg bright\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Blue fg bright".styled().blue_fg().fg_bright()),
+      format_print!("{}", "Blue fg bright".styled().fg_blue().fg_bright()),
       "\x1b[94mBlue fg bright\x1b[0m"
     );
     assert_eq!(
       format_print!(
         "{}",
-        "Magenta fg bright".styled().magenta_fg().fg_bright()
+        "Magenta fg bright".styled().fg_magenta().fg_bright()
       ),
       "\x1b[95mMagenta fg bright\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Cyan fg bright".styled().cyan_fg().fg_bright()),
+      format_print!("{}", "Cyan fg bright".styled().fg_cyan().fg_bright()),
       "\x1b[96mCyan fg bright\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "White fg bright".styled().white_fg().fg_bright()),
+      format_print!("{}", "White fg bright".styled().fg_white().fg_bright()),
       "\x1b[97mWhite fg bright\x1b[0m"
     );
   }
@@ -486,38 +480,38 @@ mod tests {
   fn test_bg_bright() {
     println!();
     assert_eq!(
-      format_print!("{}", "Black bg bright".styled().black_bg().bg_bright()),
+      format_print!("{}", "Black bg bright".styled().bg_black().bg_bright()),
       "\x1b[100mBlack bg bright\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Red bg bright".styled().red_bg().bg_bright()),
+      format_print!("{}", "Red bg bright".styled().bg_red().bg_bright()),
       "\x1b[101mRed bg bright\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Green bg bright".styled().green_bg().bg_bright()),
+      format_print!("{}", "Green bg bright".styled().bg_green().bg_bright()),
       "\x1b[102mGreen bg bright\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Yellow bg bright".styled().yellow_bg().bg_bright()),
+      format_print!("{}", "Yellow bg bright".styled().bg_yellow().bg_bright()),
       "\x1b[103mYellow bg bright\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Blue bg bright".styled().blue_bg().bg_bright()),
+      format_print!("{}", "Blue bg bright".styled().bg_blue().bg_bright()),
       "\x1b[104mBlue bg bright\x1b[0m"
     );
     assert_eq!(
       format_print!(
         "{}",
-        "Magenta bg bright".styled().magenta_bg().bg_bright()
+        "Magenta bg bright".styled().bg_magenta().bg_bright()
       ),
       "\x1b[105mMagenta bg bright\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "Cyan bg bright".styled().cyan_bg().bg_bright()),
+      format_print!("{}", "Cyan bg bright".styled().bg_cyan().bg_bright()),
       "\x1b[106mCyan bg bright\x1b[0m"
     );
     assert_eq!(
-      format_print!("{}", "White bg bright".styled().white_bg().bg_bright()),
+      format_print!("{}", "White bg bright".styled().bg_white().bg_bright()),
       "\x1b[107mWhite bg bright\x1b[0m"
     );
   }
@@ -530,8 +524,8 @@ mod tests {
         "{}",
         "Black fg normal, red bg normal"
           .styled()
-          .black_fg()
-          .red_bg()
+          .fg_black()
+          .bg_red()
       ),
       "\x1b[30m\x1b[41mBlack fg normal, red bg normal\x1b[0m"
     );
@@ -541,9 +535,9 @@ mod tests {
         "{}",
         "Black fg bright, red bg normal"
           .styled()
-          .black_fg()
+          .fg_black()
           .fg_bright()
-          .red_bg()
+          .bg_red()
       ),
       "\x1b[90m\x1b[41mBlack fg bright, red bg normal\x1b[0m"
     );
@@ -553,8 +547,8 @@ mod tests {
         "{}",
         "Black fg normal, red bg bright"
           .styled()
-          .black_fg()
-          .red_bg()
+          .fg_black()
+          .bg_red()
           .bg_bright()
       ),
       "\x1b[30m\x1b[101mBlack fg normal, red bg bright\x1b[0m"
@@ -565,9 +559,9 @@ mod tests {
         "{}",
         "Black fg bright, red bg bright"
           .styled()
-          .black_fg()
+          .fg_black()
           .fg_bright()
-          .red_bg()
+          .bg_red()
           .bg_bright()
       ),
       "\x1b[90m\x1b[101mBlack fg bright, red bg bright\x1b[0m"

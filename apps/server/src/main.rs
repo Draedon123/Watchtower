@@ -11,7 +11,7 @@ use http::http_method::HttpMethod;
 use watchtower_server::{
   config::{Config, RunMode},
   data::Data,
-  help::display_help_message,
+  display_help_message,
   route::Routes,
   server::Server as HttpServer,
 };

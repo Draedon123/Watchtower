@@ -308,7 +308,7 @@ impl Server {
         ]);
 
         connection
-          .send_response(&mut response)
+          .respond(&mut response)
           .await
           .map_err(|error| {
             WsError::HandshakeFail(HandshakeFail::SendFail(Some(

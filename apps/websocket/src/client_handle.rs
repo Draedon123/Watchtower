@@ -68,7 +68,7 @@ impl ClientHandle {
     request.uri = uri;
     request.method = HttpMethod::Get;
 
-    let response = connection.send_request(&mut request).await;
+    let response = connection.request(&mut request).await;
 
     match response {
       Ok(response) => {
@@ -197,7 +197,9 @@ impl ClientHandle {
       });
 
     if let Some(extension) = unrecognised_extension {
-      return Err(HandshakeFail::UnrecognisedExtension(extension.clone()));
+      return Err(HandshakeFail::UnrecognisedExtension(
+        (*extension).to_owned(),
+      ));
     }
 
     let protocol = response.headers.get_header("Sec-WebSocket-Protocol");

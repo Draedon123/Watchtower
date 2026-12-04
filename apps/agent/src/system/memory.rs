@@ -4,6 +4,9 @@ use watchtower_server::data::DataEntry;
 
 use crate::watchtower_bridge::Bridge;
 
+pub const PHYSICAL_KEY: &str = "memory_physical";
+pub const SWAP_KEY: &str = "memory_swap";
+
 pub struct MemoryData {
   pub total_kib: u64,
   pub available_kib: u64,
@@ -32,13 +35,6 @@ impl Memory {
     match self {
       Self::Physical => String::from("MemAvailable"),
       Self::Swap => String::from("SwapFree"),
-    }
-  }
-
-  pub fn watchtower_path(&self) -> String {
-    match self {
-      Self::Physical => String::from("memory_physical"),
-      Self::Swap => String::from("memory_swap"),
     }
   }
 
@@ -84,14 +80,18 @@ impl Memory {
 }
 
 impl Bridge for Memory {
-  fn get_data(&mut self) -> Result<(String, DataEntry), Box<dyn Error>> {
-    Ok((
-      self.watchtower_path(),
-      match self.get_memory_data()? {
-        Some(data) => DataEntry::from((data.available_kib, data.total_kib)),
-        None => DataEntry::new(watchtower_server::data::DataType::None),
-      },
-    ))
+  fn get_data(&mut self) -> Result<DataEntry, Box<dyn Error>> {
+    Ok(match self.get_memory_data()? {
+      Some(data) => DataEntry::from((data.available_kib, data.total_kib)),
+      None => DataEntry::new(watchtower_server::data::DataType::None),
+    })
+  }
+
+  fn key(&self) -> &'static str {
+    match self {
+      Self::Physical => PHYSICAL_KEY,
+      Self::Swap => SWAP_KEY,
+    }
   }
 }
 

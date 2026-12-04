@@ -8,7 +8,10 @@ use watchtower_server::data::DataEntry;
 
 use crate::{
   config::Config,
-  system::{hostname::get_hostname, memory::Memory, register::loop_register},
+  system::{
+    cpu_usage::KEY as CPU_USAGE_KEY, hostname::get_hostname, memory::Memory,
+    register::loop_register,
+  },
   watchtower_bridge::{Bridge, send_to_watchtower},
   websocket::initiate_websocket_connection,
 };
@@ -35,8 +38,12 @@ trait Testable: Updatable + Bridge {}
 impl Testable for TestCpuUsage {}
 
 impl Bridge for TestCpuUsage {
-  fn get_data(&mut self) -> Result<(String, DataEntry), Box<dyn Error>> {
-    Ok((String::from("cpu_usage"), DataEntry::from(self.cpu_usage)))
+  fn get_data(&mut self) -> Result<DataEntry, Box<dyn Error>> {
+    Ok(DataEntry::from(self.cpu_usage))
+  }
+
+  fn key(&self) -> &'static str {
+    CPU_USAGE_KEY
   }
 }
 
@@ -99,11 +106,12 @@ impl Updatable for TestMemoryUsage {
 }
 
 impl Bridge for TestMemoryUsage {
-  fn get_data(&mut self) -> Result<(String, DataEntry), Box<dyn Error>> {
-    Ok((
-      self.memory_type.watchtower_path().to_owned(),
-      DataEntry::from((self.free, self.max)),
-    ))
+  fn get_data(&mut self) -> Result<DataEntry, Box<dyn Error>> {
+    Ok(DataEntry::from((self.free, self.max)))
+  }
+
+  fn key(&self) -> &'static str {
+    self.memory_type.key()
   }
 }
 
@@ -118,10 +126,9 @@ impl Instance {
   pub fn new(id: usize, config: Config) -> Result<Self, String> {
     let hostname = get_hostname()?;
     let hostname = format!("{hostname} {id}");
-    // TODO: reduce code repetition
 
     println_styled!(
-      blue_fg,
+      fg_blue,
       "Instance {id} connecting to server on {}",
       config.watchtower_uri
     );
@@ -173,15 +180,15 @@ impl Instance {
     .await
     {
       eprintln_styled!(
-        red_fg,
+        rg_red,
         "{} failed to send data to watchtower: {error}",
         self.hostname
       );
 
       match self.client.try_reconnect_once().await {
-        Ok(_) => println_styled!(green_fg, "{} reconnected", self.hostname),
+        Ok(_) => println_styled!(fg_green, "{} reconnected", self.hostname),
         Err(error) => {
-          eprintln_styled!(red_fg, "{}: {error}", self.hostname)
+          eprintln_styled!(rg_red, "{}: {error}", self.hostname)
         }
       };
     };
@@ -209,7 +216,7 @@ impl Instance {
           });
         }
         Err(error) => eprintln_styled!(
-          red_fg,
+          rg_red,
           "Failed to spawn test instance {id}: {error}"
         ),
       }

@@ -21,8 +21,6 @@ where
       .await
       .map_err(HttpParseError::BufferReadError)?;
 
-    // reached EOF
-    // TODO don't error out when connection closed
     if bytes_read == 0 {
       return Err(HttpParseError::ConnectionClosed);
     }
@@ -85,8 +83,6 @@ where
       .await
       .map_err(HttpParseError::BufferReadError)?;
 
-    // reached EOF
-    // TODO don't error out when connection closed
     if bytes_read == 0 {
       return Err(HttpParseError::ConnectionClosed);
     }

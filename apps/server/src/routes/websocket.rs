@@ -45,7 +45,7 @@ pub fn initialise_websocket_connection(
           response.body = Body::Text(stringified_error);
 
           let mut connection = HttpConnection::new(socket);
-          if let Err(error) = connection.send_response(response).await {
+          if let Err(error) = connection.respond(response).await {
             eprintln!(
               "Failed to send response for failed WebSocket connection: {error}"
             );
@@ -95,9 +95,9 @@ pub fn initialise_websocket_connection(
 
                     if missed_pongs >= 3 {
                       eprintln!("Missed 3 pongs. Closing");
-                      if let Err(error) = ws_server_handle.close(machine.clone(), Some((WsStatusCode::Normal, Some(String::from("Found no response for three consecutive pings"))))).await {
-                        eprintln!("Failed to close connection \"{machine}\": {error}");
-                      };
+
+                      let _ = ws_server_handle.close(machine.clone(), Some((WsStatusCode::Normal, Some(String::from("Found no response for three consecutive pings"))))).await;
+
                       return;
                     }
                   }
@@ -116,7 +116,7 @@ pub fn initialise_websocket_connection(
         response.headers.set_header("Connection", "close");
         response.body = Body::Text(error.to_string());
 
-        if let Err(error) = connection.send_response(response).await {
+        if let Err(error) = connection.respond(response).await {
           eprintln!(
             "Failed to send response for failed WebSocket connection: {error}"
           );

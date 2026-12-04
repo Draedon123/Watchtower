@@ -14,11 +14,11 @@ pub async fn loop_register(
   hostname: &str,
 ) {
   while let Err(error) = try_register(config, client, hostname).await {
-    eprintln_styled!(red_fg, "Failed to register {hostname}: {error}");
+    eprintln_styled!(rg_red, "Failed to register {hostname}: {error}");
     sleep(time::Duration::from_millis(1000));
   }
 
-  println_styled!(green_fg, "Successfully registered {hostname}")
+  println_styled!(fg_green, "Successfully registered {hostname}")
 }
 
 pub async fn try_register(
@@ -36,7 +36,7 @@ pub async fn try_register(
     )
     .await?;
 
-  if let Err(error) = client.send_request(&mut request).await {
+  if let Err(error) = client.request_rude(&mut request).await {
     client.reconnect_loop(1000).await;
     return Err(error);
   };

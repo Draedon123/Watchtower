@@ -42,10 +42,14 @@ impl Response {
   {
     let mut start_line = String::new();
 
-    buffer
+    let bytes_read = buffer
       .read_line(&mut start_line)
       .await
       .map_err(HttpReadError::BufferReadError)?;
+
+    if bytes_read == 0 {
+      return Err(HttpReadError::ConnectionClosed);
+    }
 
     let (headers, body) = parse_http_headers_and_content(buffer)
       .await

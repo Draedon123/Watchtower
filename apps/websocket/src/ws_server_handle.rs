@@ -48,7 +48,7 @@ impl WsServerHandle {
           .await
           .is_err()
         {
-          return Ok(Some(WsReply::Err(WsError::ChannelCommunicationFail)));
+          return Ok(Some(Err(WsError::ChannelCommunicationFail)));
         };
 
         let reply = rx.await;
@@ -104,12 +104,12 @@ impl WsServerHandle {
       .await
       .is_err()
     {
-      return WsReply::Err(WsError::ChannelCommunicationFail);
+      return Err(WsError::ChannelCommunicationFail);
     };
 
     match rx.await {
       Ok(reply) => reply,
-      Err(_) => WsReply::Err(WsError::NoReplyReceived),
+      Err(_) => Err(WsError::NoReplyReceived),
     }
   }
 

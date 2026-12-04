@@ -37,18 +37,18 @@ impl Headers {
     self
       .headers
       .entry(key.to_lowercase())
-      .and_modify(|old| *old = format!("{old}, {value}"))
+      .and_modify(|old| old.push_str(&format!(", {value}")))
       .or_insert(value.to_owned());
 
     self
   }
 
-  pub fn get_headers(&self, key: &str) -> Option<Vec<String>> {
+  pub fn get_headers(&self, key: &str) -> Option<Vec<&str>> {
     Some(
       self
         .get_header(key)?
         .split(',')
-        .map(|value| value.trim().to_owned())
+        .map(|value| value.trim())
         .collect(),
     )
   }
@@ -120,9 +120,6 @@ mod tests {
     headers.add_header("FOO", "bar").add_header("foo", "baz");
 
     assert_eq!(headers.get_header("foo"), Some(&String::from("bar, baz")));
-    assert_eq!(
-      headers.get_headers("Foo"),
-      Some(vec![String::from("bar"), String::from("baz")])
-    );
+    assert_eq!(headers.get_headers("Foo"), Some(vec!["bar", "baz"]));
   }
 }

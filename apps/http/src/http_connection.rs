@@ -28,18 +28,18 @@ impl HttpConnection {
     Self { reader, writer }
   }
 
-  pub async fn send_request(
+  pub async fn request(
     &mut self,
     request: &mut Request,
   ) -> Result<Response, RequestError> {
-    self.send_request_rude(request).await?;
+    self.request_rude(request).await?;
     Response::read_from_buffer(&mut self.reader)
       .await
       .map_err(RequestError::ResponseReadError)
   }
 
   /// Does not wait for or read response
-  pub async fn send_request_rude(
+  pub async fn request_rude(
     &mut self,
     request: &mut Request,
   ) -> Result<(), RequestError> {
@@ -64,7 +64,7 @@ impl HttpConnection {
     Ok(())
   }
 
-  pub async fn send_response(
+  pub async fn respond(
     &mut self,
     response: &mut Response,
   ) -> Result<(), std::io::Error> {
@@ -91,11 +91,11 @@ impl HttpConnection {
       .expect("Read and write halves should be from same TcpStream")
   }
 
-  pub fn get_reader(&mut self) -> &mut BufReader<OwnedReadHalf> {
+  pub fn get_mut_reader(&mut self) -> &mut BufReader<OwnedReadHalf> {
     &mut self.reader
   }
 
-  pub fn get_writer(&mut self) -> &mut BufWriter<OwnedWriteHalf> {
+  pub fn get_mut_writer(&mut self) -> &mut BufWriter<OwnedWriteHalf> {
     &mut self.writer
   }
 }

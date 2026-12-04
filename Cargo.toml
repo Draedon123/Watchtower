@@ -1,3 +1,10 @@
 [workspace]
 resolver = "3"
-members = ["apps/agent", "apps/config_parser", "apps/crypto", "apps/http", "apps/misc", "apps/server", "apps/websocket"]
+members = [
+  "apps/agent",
+  "apps/crypto",
+  "apps/http",
+  "apps/misc",
+  "apps/server",
+  "apps/websocket",
+]
