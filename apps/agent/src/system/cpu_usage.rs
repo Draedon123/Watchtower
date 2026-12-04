@@ -1,4 +1,4 @@
-use std::fs::read_to_string;
+use std::{error::Error, fmt::Display, fs::read_to_string};
 
 use watchtower_server::data::DataEntry;
 
@@ -19,9 +19,8 @@ impl CpuUsage {
     }
   }
 
-  pub fn get_usage(&mut self) -> Result<f32, String> {
-    let (new_total, new_idle) = Self::read_cpu_times()
-      .map_err(|error| format!("Failed to get cpu usage: {error}"))?;
+  pub fn get_usage(&mut self) -> Result<f32, CpuUsageError> {
+    let (new_total, new_idle) = Self::read_cpu_times()?;
 
     let delta_total = new_total - self.last_total;
     let delta_idle = new_idle - self.last_idle;
@@ -35,13 +34,13 @@ impl CpuUsage {
     Ok(usage)
   }
 
-  fn read_cpu_times() -> Result<(u64, u64), String> {
-    let stats = read_to_string("/proc/stat")
-      .map_err(|error| format!("Could not read from /proc/stat: {error}"))?;
+  fn read_cpu_times() -> Result<(u64, u64), CpuUsageError> {
+    let stats =
+      read_to_string("/proc/stat").map_err(CpuUsageError::ReadError)?;
     let cpu_line = stats
       .lines()
       .find(|line| line.starts_with("cpu "))
-      .ok_or(String::from("Could not find cpu line in /proc/stat"))?;
+      .ok_or(CpuUsageError::MalformedLine)?;
     let values: Vec<_> = cpu_line
       .split_whitespace()
       .skip(1)
@@ -57,7 +56,7 @@ impl CpuUsage {
 }
 
 impl Bridge for CpuUsage {
-  fn get_data(&mut self) -> Result<(String, DataEntry), String> {
+  fn get_data(&mut self) -> Result<(String, DataEntry), Box<dyn Error>> {
     Ok((
       String::from("cpu_usage"),
       DataEntry::from(self.get_usage()?),
@@ -68,5 +67,22 @@ impl Bridge for CpuUsage {
 impl Default for CpuUsage {
   fn default() -> Self {
     Self::new()
+  }
+}
+
+#[derive(Debug)]
+pub enum CpuUsageError {
+  ReadError(std::io::Error),
+  MalformedLine,
+}
+
+impl Error for CpuUsageError {}
+
+impl Display for CpuUsageError {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    match self {
+      Self::ReadError(error) => error.fmt(f),
+      Self::MalformedLine => write!(f, "Malformed /proc/stat output"),
+    }
   }
 }

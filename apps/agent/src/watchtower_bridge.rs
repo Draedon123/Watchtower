@@ -1,3 +1,5 @@
+use std::error::Error;
+
 use http::{
   body::Body,
   client::{Client, ClientError},
@@ -9,7 +11,7 @@ use watchtower_server::data::DataEntry;
 use crate::config::Config;
 
 pub trait Bridge {
-  fn get_data(&mut self) -> Result<(String, DataEntry), String>;
+  fn get_data(&mut self) -> Result<(String, DataEntry), Box<dyn Error>>;
 }
 
 pub async fn send_to_watchtower<T: Bridge + ?Sized>(

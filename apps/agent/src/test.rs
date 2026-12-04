@@ -1,4 +1,4 @@
-use std::{env, thread::sleep, time};
+use std::{env, error::Error, thread::sleep, time};
 
 use futures::future::join_all;
 use http::{client::Client, header::Headers};
@@ -35,7 +35,7 @@ trait Testable: Updatable + Bridge {}
 impl Testable for TestCpuUsage {}
 
 impl Bridge for TestCpuUsage {
-  fn get_data(&mut self) -> Result<(String, DataEntry), String> {
+  fn get_data(&mut self) -> Result<(String, DataEntry), Box<dyn Error>> {
     Ok((String::from("cpu_usage"), DataEntry::from(self.cpu_usage)))
   }
 }
@@ -99,7 +99,7 @@ impl Updatable for TestMemoryUsage {
 }
 
 impl Bridge for TestMemoryUsage {
-  fn get_data(&mut self) -> Result<(String, DataEntry), String> {
+  fn get_data(&mut self) -> Result<(String, DataEntry), Box<dyn Error>> {
     Ok((
       self.memory_type.watchtower_path().to_owned(),
       DataEntry::from((self.free, self.max)),
