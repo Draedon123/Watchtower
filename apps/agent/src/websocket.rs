@@ -75,7 +75,7 @@ pub async fn initiate_websocket_connection(
         }
       },
 
-      _ = sleep(Duration::from_secs(2)) => {
+      _ = sleep(Duration::from_secs(1)) => {
         if let Err(error) = websocket_handle.ping(None).await {
           eprintln_styled!(red_fg, "Failed to send ping: {error}");
         };
