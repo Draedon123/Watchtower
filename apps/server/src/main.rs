@@ -20,7 +20,6 @@ use crate::routes::machine_fs::list_directory;
 use crate::routes::machine_get::machine_get;
 use crate::routes::machine_list::machine_list;
 use crate::routes::machine_register::machine_register;
-use crate::routes::machine_set::machine_set;
 use crate::routes::root::root;
 use crate::routes::stats::machine_stats;
 use crate::routes::websocket::initialise_websocket_connection;
@@ -124,19 +123,6 @@ fn get_routes(
     },
   );
 
-  let data_writer = data.clone();
-  let server_password = password.clone();
-  routes.route(
-    "/machine/[machine]/set",
-    HttpMethod::Post,
-    move |request, response, connection| {
-      let data = data_writer.clone();
-      let server_password = server_password.clone();
-
-      machine_set(request, response, connection, data, server_password)
-    },
-  );
-
   let data_reader = data.clone();
   routes.route(
     "/stats/[key]",
@@ -150,12 +136,14 @@ fn get_routes(
 
   let ws_server_handle = handle.clone();
   let server_password = password.clone();
+  let data_writer = data.clone();
   routes.route(
     "/machine/[machine]/websocket",
     HttpMethod::Get,
     move |request, response, connection| {
       let ws_server_handle = ws_server_handle.clone();
       let server_password = server_password.clone();
+      let data = data_writer.clone();
 
       initialise_websocket_connection(
         request,
@@ -163,6 +151,7 @@ fn get_routes(
         connection,
         server_password,
         ws_server_handle,
+        data,
       )
     },
   );
