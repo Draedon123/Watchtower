@@ -1,4 +1,4 @@
-use std::{fs, path::Path, time::Duration};
+use std::time::Duration;
 
 use http::header::Headers;
 use misc::{
@@ -10,7 +10,7 @@ use websocket::{
   ws_status_code::WsStatusCode,
 };
 
-use crate::config::Config;
+use crate::{config::Config, messages::handle_websocket_message};
 
 pub async fn initiate_websocket_connection(config: &Config, hostname: &str) {
   let uri = match Uri::new(&format!(
@@ -56,7 +56,7 @@ pub async fn initiate_websocket_connection(config: &Config, hostname: &str) {
           Some(event) => {
             let result = match event.event {
               EventType::Text(message) => {
-                handle_websocket_message(config, message, &mut websocket_handle).await.map(|_| ())
+                handle_websocket_message(config, message, &mut websocket_handle).await.map(|message| println!("{message}"))
               }
               EventType::Pong(_) => {
                 missed_pongs = 0;
@@ -99,92 +99,5 @@ pub async fn initiate_websocket_connection(config: &Config, hostname: &str) {
         }
       }
     }
-  }
-}
-
-async fn handle_websocket_message(
-  config: &Config,
-  message: String,
-  handle: &mut ClientHandle,
-) -> Result<String, String> {
-  let mut lines = message.lines();
-  let first_line = lines.next();
-
-  match first_line {
-    Some(message_type) => match message_type {
-      "list_directory" => match lines.next() {
-        Some(directory) => {
-          handle_list_directory(&config.file_root, directory, handle).await
-        }
-        None => handle
-          .send_text(String::from("Error\nMissing directory parameter"))
-          .await
-          .map_err(|error| error.to_string()),
-      },
-      _ => Err(format!("Received unknown message type \"{message_type}\"")),
-    },
-    None => Err(String::from("Empty request")),
-  }
-}
-
-async fn handle_list_directory(
-  file_root: &Path,
-  directory: &str,
-  handle: &mut ClientHandle,
-) -> Result<String, String> {
-  match fs::canonicalize(file_root.join(Path::new(&format!("./{directory}")))) {
-    Ok(path) => {
-      if !(path.starts_with(file_root)) {
-        handle
-          .send_text(String::from("Error\nPermission denied"))
-          .await
-          .map_err(|error| error.to_string())
-      } else {
-        if !path.exists() {
-          handle
-            .send_text(String::from("Error\nFile does not exist"))
-            .await
-            .map_err(|error| error.to_string())
-        } else {
-          match fs::read_dir(path) {
-            Ok(dir_iter) => {
-              let concatenated = dir_iter
-                .filter_map(|entry| {
-                  entry.ok().and_then(|entry| {
-                    let path = entry.path();
-
-                    let entry_type = if path.is_dir() { "dir" } else { "file" };
-                    let parent = path
-                      .trim_prefix(file_root)
-                      .parent()
-                      .map(|parent| parent.display())
-                      .unwrap_or(Path::new("./").display());
-                    let file_name = path.file_name()?.display();
-
-                    Some(format!("{entry_type}\n{parent}\n{file_name}",))
-                  })
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-
-              let message = format!("Ok\n{concatenated}");
-
-              handle
-                .send_text(message)
-                .await
-                .map_err(|error| error.to_string())
-            }
-            Err(error) => handle
-              .send_text(error.to_string())
-              .await
-              .map_err(|error| error.to_string()),
-          }
-        }
-      }
-    }
-    Err(error) => handle
-      .send_text(format!("Error\nCould not resolve path: {error}"))
-      .await
-      .map_err(|error| error.to_string()),
   }
 }

@@ -307,14 +307,11 @@ impl Server {
           ("Sec-WebSocket-Accept", &get_accept_key(&handshake.key)),
         ]);
 
-        connection
-          .respond(&mut response)
-          .await
-          .map_err(|error| {
-            WsError::HandshakeFail(HandshakeFail::SendFail(Some(
-              error.to_string(),
-            )))
-          })?;
+        connection.respond(&mut response).await.map_err(|error| {
+          WsError::HandshakeFail(HandshakeFail::SendFail(Some(
+            error.to_string(),
+          )))
+        })?;
 
         let mut client = ServerClient::new(
           connection.into_stream(),

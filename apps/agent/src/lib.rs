@@ -1,4 +1,5 @@
 pub mod config;
+pub mod messages;
 pub mod system;
 pub mod test;
 pub mod watchtower_bridge;
