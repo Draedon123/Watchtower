@@ -1,9 +1,9 @@
-use std::{env, error::Error, thread::sleep, time};
+use std::{env, error::Error, sync::Arc};
 
-use futures::future::join_all;
 use http::{client::Client, header::Headers};
 use misc::{eprintln_styled, println_styled, styled_strings::IntoStyled};
 use rand::{RngExt, rngs::SmallRng};
+use tokio::{sync::RwLock, task::JoinSet};
 use watchtower_server::data::DataEntry;
 
 use crate::{
@@ -12,13 +12,9 @@ use crate::{
     cpu_usage::KEY as CPU_USAGE_KEY, hostname::get_hostname, memory::Memory,
     register::loop_register,
   },
-  watchtower_bridge::{Bridge, send_to_watchtower},
+  watchtower_bridge::Bridge,
   websocket::initiate_websocket_connection,
 };
-
-pub trait Updatable {
-  fn update(&mut self);
-}
 
 pub struct TestCpuUsage {
   cpu_usage: f32,
@@ -34,26 +30,19 @@ impl TestCpuUsage {
   }
 }
 
-trait Testable: Updatable + Bridge {}
-impl Testable for TestCpuUsage {}
-
 impl Bridge for TestCpuUsage {
   fn get_data(&mut self) -> Result<DataEntry, Box<dyn Error>> {
-    Ok(DataEntry::from(self.cpu_usage))
-  }
-
-  fn key(&self) -> &'static str {
-    CPU_USAGE_KEY
-  }
-}
-
-impl Updatable for TestCpuUsage {
-  fn update(&mut self) {
     self.cpu_usage = f32::clamp(
       self.cpu_usage * self.rng.random_range((1.0 / 1.1)..1.1),
       0.0,
       1.0,
     );
+
+    Ok(DataEntry::from(self.cpu_usage))
+  }
+
+  fn key(&self) -> &'static str {
+    CPU_USAGE_KEY
   }
 }
 
@@ -93,20 +82,14 @@ impl TestMemoryUsage {
   }
 }
 
-impl Testable for TestMemoryUsage {}
-
-impl Updatable for TestMemoryUsage {
-  fn update(&mut self) {
+impl Bridge for TestMemoryUsage {
+  fn get_data(&mut self) -> Result<DataEntry, Box<dyn Error>> {
     self.free = u64::clamp(
       (self.free as f32 * self.rng.random_range((1.0 / 1.1)..1.1)) as u64,
       0,
       self.max,
     );
-  }
-}
 
-impl Bridge for TestMemoryUsage {
-  fn get_data(&mut self) -> Result<DataEntry, Box<dyn Error>> {
     Ok(DataEntry::from((self.free, self.max)))
   }
 
@@ -118,8 +101,8 @@ impl Bridge for TestMemoryUsage {
 pub struct Instance {
   hostname: String,
   config: Config,
-  client: Client,
-  test_stats: Vec<Box<dyn Testable>>,
+  http_client: Client,
+  test_stats: Vec<Box<dyn Bridge + Send + Sync>>,
 }
 
 impl Instance {
@@ -133,15 +116,15 @@ impl Instance {
       config.watchtower_uri
     );
 
-    let mut client = Client::new();
+    let mut http_client = Client::new();
     let headers = Headers::from(vec![
       ("Host", &config.watchtower_uri.authority as &str),
       ("Authorization", &config.password),
     ]);
 
-    client.default_headers = headers;
+    http_client.default_headers = headers;
 
-    let test_stats: Vec<Box<dyn Testable>> = vec![
+    let test_stats: Vec<Box<dyn Bridge + Send + Sync>> = vec![
       Box::new(TestCpuUsage::new()),
       Box::new(TestMemoryUsage::new(Memory::Physical)),
       Box::new(TestMemoryUsage::new(Memory::Swap)),
@@ -150,55 +133,19 @@ impl Instance {
     Ok(Self {
       hostname,
       config,
-      client,
+      http_client,
       test_stats,
     })
   }
 
   pub async fn register(&mut self) {
-    loop_register(&self.config, &mut self.client, &self.hostname).await;
-  }
-
-  pub async fn tick(&mut self) {
-    self.send_data_to_watchtower().await;
-    self.update_data();
-  }
-
-  pub fn update_data(&mut self) {
-    for client in &mut self.test_stats {
-      client.update();
-    }
-  }
-
-  async fn send_data_to_watchtower(&mut self) {
-    if let Err(error) = send_to_watchtower(
-      &mut self.test_stats,
-      &mut self.client,
-      &self.config,
-      &self.hostname,
-    )
-    .await
-    {
-      eprintln_styled!(
-        rg_red,
-        "{} failed to send data to watchtower: {error}",
-        self.hostname
-      );
-
-      match self.client.try_reconnect_once().await {
-        Ok(_) => println_styled!(fg_green, "{} reconnected", self.hostname),
-        Err(error) => {
-          eprintln_styled!(rg_red, "{}: {error}", self.hostname)
-        }
-      };
-    };
+    loop_register(&self.config, &mut self.http_client, &self.hostname).await;
   }
 
   pub async fn spawn_instances(num_instances: usize) {
     let args: Vec<String> = env::args().collect();
     let config = Config::new(&args);
-
-    let mut instances: Vec<Self> = Vec::with_capacity(num_instances);
+    let mut joinset = JoinSet::<()>::new();
 
     for id in 1..=num_instances {
       let config = config.clone();
@@ -209,10 +156,14 @@ impl Instance {
           let hostname = instance.hostname.clone();
 
           instance.register().await;
-          instances.push(instance);
 
-          tokio::spawn(async move {
-            initiate_websocket_connection(&config, &hostname).await
+          joinset.spawn(async move {
+            initiate_websocket_connection(
+              &config,
+              &hostname,
+              Arc::new(RwLock::new(instance.test_stats)),
+            )
+            .await
           });
         }
         Err(error) => eprintln_styled!(
@@ -222,16 +173,6 @@ impl Instance {
       }
     }
 
-    loop {
-      let mut futures = Vec::with_capacity(num_instances);
-
-      for instance in &mut *instances {
-        futures.push(instance.tick());
-      }
-
-      join_all(futures).await;
-
-      sleep(time::Duration::from_millis(1000));
-    }
+    joinset.join_all().await;
   }
 }

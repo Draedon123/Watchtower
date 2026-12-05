@@ -70,6 +70,9 @@ pub fn initialise_websocket_connection(
                     match event {
                       Some(event) => {
                         match event.event {
+                          EventType::Text(text) => {
+                            println!("Received from {machine}: {text}");
+                          }
                           EventType::Close(_, _) => {
                             println!("HTTP Server closing WebSocket connection");
                             break;

@@ -18,6 +18,7 @@ use crate::{
   ws_status_code::WsStatusCode,
 };
 
+#[derive(Clone)]
 pub struct ClientHandle {
   command_tx: mpsc::Sender<Command>,
   rng: rand::rngs::SmallRng,
